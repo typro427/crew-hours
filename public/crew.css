@@ -348,3 +348,14 @@ body.only-jobs #tabs{display:none!important}
 .gpics{display:flex;gap:8px;flex-wrap:wrap}
 .gedit{margin-top:8px;padding:6px 14px;font-size:14px}
 #g-cancel{min-height:48px}
+
+/* receipts to be paid back */
+#rb-card{display:flex;flex-direction:column;gap:12px}
+.rb-form{display:flex;flex-direction:column;gap:12px;border-top:1px solid var(--line);padding-top:12px}
+.rb-item{display:grid;grid-template-columns:56px 1fr auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.rb-item img{width:56px;height:56px;object-fit:cover;border-radius:8px;background:var(--bg);cursor:zoom-in}
+.rb-item .amt{font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+.rb-item .sub{font-size:13px;color:var(--muted)}
+.rb-item.declined .amt{text-decoration:line-through;color:var(--muted)}
+.rb-item .no{color:#b42318;font-size:13px;font-weight:600}
+.rb-item button{margin-top:4px}

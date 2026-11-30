@@ -86,7 +86,8 @@ async function myWeek(company, crew, weekStart) {
   const pics = (await weekPhotos(company.id, ws, crew.id))[crew.id] || {};
   const days = {};
   rows.forEach(r => { days[r.day] = shape(r); days[r.day].photos = pics[r.day] || []; });
-  return { name: crew.name, manager: crew.is_manager, weekStart: ws, today: today(company), days,
+  const RB = require('./reimburse'), receipts = await RB.week(company.id, ws, crew.id);
+  return { name: crew.name, manager: crew.is_manager, weekStart: ws, today: today(company), days, receipts, receiptTotal: RB.total(receipts),
            locked: await isApproved(company.id, ws), settings: publicSettings(company) };
 }
 
@@ -184,12 +185,14 @@ async function crewWeek(company, weekStart) {
   const rows = await db.q('SELECT * FROM entries WHERE company_id=$1 AND day BETWEEN $2 AND $3', [company.id, ws, dates[6]]);
   const ot = Number(company.overtime_after);
   const pics = await weekPhotos(company.id, ws);
+  const back = await require('./reimburse').byPerson(company.id, ws);
   const people = crew.map(c => {
     const days = {};
     rows.filter(r => r.crew_id === c.id).forEach(r => { days[r.day] = shape(r); days[r.day].photos = (pics[c.id] || {})[r.day] || []; });
     const total = T.round2(dates.reduce((a, d) => a + (days[d] ? days[d].total : 0), 0));
-    return { id: c.id, name: c.name, active: c.active, manager: c.is_manager, days, total, ot: T.round2(Math.max(0, total - ot)) };
-  }).filter(p => Object.keys(p.days).length || (p.active && !p.manager));
+    const rb = back[c.id] || { total: 0, items: [] };
+    return { id: c.id, name: c.name, active: c.active, manager: c.is_manager, days, total, ot: T.round2(Math.max(0, total - ot)), receipts: rb.items, receiptTotal: rb.total };
+  }).filter(p => Object.keys(p.days).length || p.receipts.length || (p.active && !p.manager));
   const appr = await db.one('SELECT approved, changed_by, changed_at FROM approvals WHERE company_id=$1 AND week_start=$2', [company.id, ws]);
   return { weekStart: ws, dates, today: today(company), approved: !!(appr && appr.approved),
            approvedBy: appr ? appr.changed_by : '', people, grand: T.round2(people.reduce((a, p) => a + p.total, 0)),

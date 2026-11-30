@@ -78,3 +78,57 @@ test('the Excel download', async () => {
   assert.match(all, /Total payroll\|43\.5\|1303/);
   assert.ok(wb.getWorksheet('Days').rowCount >= 6);
 });
+
+test('receipts to be paid back: from the crew app, on My hours, the crew week and this week’s pay', async () => {
+  const slug = (await db.one('SELECT slug FROM companies')).slug;
+  const crew = tok => async (method, path, body) => {
+    const r = await fetch(`${base}/api/c/${slug}${path}`, { method, headers: { 'x-ch': '1', 'Content-Type': 'application/json', ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, body: (r.headers.get('content-type') || '').includes('json') ? await r.json() : Buffer.from(await r.arrayBuffer()) };
+  };
+  const jt = crew((await crew()('POST', '/login', { pin: '2222' })).body.token);
+  const james = crew((await crew()('POST', '/login', { pin: '1111' })).body.token);
+  await db.q('UPDATE crew SET is_manager=true WHERE id=$1', [ids['James Partin']]);
+  const boss = crew((await crew()('POST', '/login', { pin: '1111' })).body.token);
+  const jpeg = 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200)]).toString('base64');
+  const T = require('../src/time'), today = T.localNow('America/New_York').date;
+  // what's needed
+  assert.match((await jt('POST', '/reimburse', { amount: '42.10', what: 'Gas for the mower' })).body.error, /picture/);
+  assert.match((await jt('POST', '/reimburse', { amount: 'lots', what: 'Gas', photo: jpeg })).body.error, /how much/);
+  assert.match((await jt('POST', '/reimburse', { amount: '5', what: '', photo: jpeg })).body.error, /what it was for/);
+  assert.match((await jt('POST', '/reimburse', { amount: '5', what: 'Gas', photo: jpeg, day: T.shift(today, 1) })).body.error, /hasn't happened/);
+  // saved: on My hours
+  let w = (await jt('POST', '/reimburse', { amount: '$42.10', what: 'Gas for the mower', photo: jpeg, day: today })).body;
+  w = (await jt('POST', '/reimburse', { amount: '18.5', what: 'PVC fittings, leak on Oak St', photo: jpeg, day: today })).body;
+  assert.deepStrictEqual(w.receipts.map(r => [r.amount, r.what]), [[42.1, 'Gas for the mower'], [18.5, 'PVC fittings, leak on Oak St']]);
+  assert.strictEqual(w.receiptTotal, 60.6);
+  const id = w.receipts[0].id;
+  // the picture: theirs and the boss's, nobody else's
+  assert.strictEqual((await jt('GET', `/reimburse/${id}/photo`)).status, 200);
+  assert.strictEqual((await crew((await crew()('POST', '/login', { pin: '3333' })).body.token)('GET', `/reimburse/${id}/photo`)).status, 404);
+  const ph = await O('GET', `/api/admin/reimburse/${id}/photo`); assert.strictEqual(ph.status, 200); assert.match(ph.type, /jpeg/);
+  // the manager's crew week, and payroll
+  let cw = (await boss('GET', '/crew-week')).body;
+  assert.strictEqual(cw.people.find(p => p.name === 'JT Fontana').receiptTotal, 60.6);
+  let p = (await O('GET', '/api/admin/payroll')).body;
+  let l = p.people.find(x => x.name === 'JT Fontana').lines[0];
+  assert.strictEqual(l.reimb, 60.6); assert.strictEqual(l.pay, Math.round((l.hours * 16 + 60.6) * 100) / 100);
+  // the boss turns one down: not paid, and JT sees why
+  cw = (await boss('POST', `/reimburse/${id}/decline`, { note: 'Personal truck' })).body;
+  assert.strictEqual(cw.people.find(x => x.name === 'JT Fontana').receiptTotal, 18.5);
+  w = (await jt('GET', '/week')).body;
+  assert.deepStrictEqual([w.receipts[0].declined, w.receipts[0].note, w.receiptTotal], [true, 'Personal truck', 18.5]);
+  assert.strictEqual((await james('POST', `/reimburse/${id}/decline`, {})).status, 200, 'James is a manager now');
+  assert.strictEqual((await jt('POST', `/reimburse/${id}/decline`, {})).status, 403, 'crew can’t');
+  p = (await O('POST', `/api/admin/reimburse/${id}/decline`, { undo: true })).body;
+  assert.strictEqual(p.people.find(x => x.name === 'JT Fontana').lines[0].reimb, 60.6);
+  // the Excel sheet shows it in Extra / Reimb.
+  const x = await O('GET', '/api/admin/payroll.xlsx'); assert.strictEqual(x.status, 200);
+  // remove: their own, until the week is approved
+  assert.strictEqual((await crew((await crew()('POST', '/login', { pin: '3333' })).body.token)('DELETE', `/reimburse/${id}`)).status, 400);
+  await O('POST', '/api/admin/approve', { weekStart: w.weekStart, approved: true });
+  assert.match((await jt('DELETE', `/reimburse/${id}`)).body.error, /approved/);
+  assert.match((await jt('POST', '/reimburse', { amount: '5', what: 'Gas', photo: jpeg, day: today })).body.error, /approved/);
+  await O('POST', '/api/admin/approve', { weekStart: w.weekStart, approved: false });
+  w = (await jt('DELETE', `/reimburse/${id}`)).body;
+  assert.strictEqual(w.receipts.length, 1); assert.strictEqual(w.receiptTotal, 18.5);
+});

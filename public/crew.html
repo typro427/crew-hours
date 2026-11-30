@@ -131,6 +131,23 @@
       </div>
       <div class="total"><span class="muted">Your total this week</span><b id="my-total">0.00 h</b></div>
     </div>
+    <div class="card" id="rb-card">
+      <h2 style="margin:0">Receipts to be paid back</h2>
+      <p class="hint" style="margin:0">Paid for something for work? Take a picture of the receipt and say what it was for. It's paid back with this week's pay.</p>
+      <div id="rb-list"></div>
+      <div class="total" id="rb-sum" hidden><span class="muted">To be paid back this week</span><b id="rb-total">$0.00</b></div>
+      <button class="ghost" type="button" id="rb-add">+ Add a receipt</button>
+      <form id="rb-form" class="rb-form" hidden>
+        <div id="rb-pic"></div>
+        <div class="times">
+          <div><label for="rb-amt">Amount</label><input id="rb-amt" inputmode="decimal" placeholder="$0.00" autocomplete="off"></div>
+          <div><label for="rb-day">Day bought</label><select id="rb-day"></select></div>
+        </div>
+        <div><label for="rb-what">What it was for</label><textarea id="rb-what" maxlength="200" rows="2" placeholder="e.g. Gas for the mower, PVC fittings for the leak on Oak St"></textarea></div>
+        <div class="row"><button class="primary" type="submit" id="rb-save">Save receipt</button><button class="ghost" type="button" id="rb-cancel">Cancel</button></div>
+      </form>
+      <div class="status" id="rb-status" role="status"></div>
+    </div>
   </section>
 
   <!-- Tasks from the boss (drawn by crew.js) -->

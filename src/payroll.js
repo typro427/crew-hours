@@ -25,6 +25,7 @@ async function week(company, weekStart) {
   const set = await settings(company);
   const crew = await db.q('SELECT id, name, active, pay_rate, pay_flat, pay_method FROM crew WHERE company_id=$1 ORDER BY lower(name)', [company.id]);
   const extras = await db.q('SELECT crew_id, job, amount, note FROM payroll_extras WHERE company_id=$1 AND week_start=$2', [company.id, w.weekStart]);
+  const back = await require('./reimburse').byPerson(company.id, w.weekStart);   // receipts from the crew app, paid back with the main pay
   const main = (company.main_label || 'Main').replace(/\s*time$/i, '') || 'Main';
   const people = [];
   for (const c of crew) {
@@ -41,10 +42,12 @@ async function week(company, weekStart) {
       hours = round2(hours);
       const ex = extras.find(e => e.crew_id === c.id && e.job === job);
       const extra = ex ? Number(ex.amount) : 0;
-      const base = job === '' && flat != null ? flat : rate != null ? round2(hours * rate) : null;
-      return { job, label: job || main, hours, extra, note: ex ? ex.note : '', pay: base == null ? null : round2(base + extra),
+      const rb = job === '' && back[c.id] ? back[c.id] : null, reimb = rb ? rb.total : 0;
+      const base = job === '' && flat != null ? flat : rate != null ? round2(hours * rate) : hours === 0 && !extra && reimb ? 0 : null;
+      return { job, label: job || main, hours, extra, note: ex ? ex.note : '', pay: base == null ? null : round2(base + extra + reimb),
+        reimb, receipts: rb ? rb.items.filter(r => !r.declined).map(r => ({ id: r.id, day: r.day, amount: r.amount, what: r.what })) : [],
         method: job === '' ? (c.pay_method || '') : (set.jobs[job] || `Handwritten ${job} check`) };
-    }).filter(l => l.hours || l.extra || (l.job === '' && flat != null));
+    }).filter(l => l.hours || l.extra || l.reimb || (l.job === '' && flat != null));
     if (!lines.length && !c.active) continue;
     const hours = round2(lines.reduce((a, l) => a + l.hours, 0));
     const missingRate = lines.some(l => l.pay == null);
@@ -134,7 +137,8 @@ async function xlsx(company, weekStart) {
     tot.eachCell(c => { c.border = { top: { style: 'thin' } }; });
     r += 2;
   };
-  const lineOf = (p, l) => ({ name: p.name, hours: l.hours, extra: l.extra, note: l.note, method: l.method || (l.job === '' ? '' : ''), pay: l.pay });
+  const lineOf = (p, l) => ({ name: p.name, hours: l.hours, extra: round2((l.extra || 0) + (l.reimb || 0)),
+    note: [l.note, ...(l.receipts || []).map(r => `Receipt ${r.day.slice(5).replace('-', '/')}: $${r.amount.toFixed(2)} ${r.what}`)].filter(Boolean).join('\n'), method: l.method || (l.job === '' ? '' : ''), pay: l.pay });
   // main job: paid on QuickBooks / direct deposit first, then handwritten checks, then anyone not set
   const mainLines = P.people.map(p => { const l = p.lines.find(x => x.job === ''); return l && { p, l }; }).filter(Boolean);
   const hand = x => /hand|check/i.test(x.l.method);

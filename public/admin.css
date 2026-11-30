@@ -296,3 +296,6 @@ details.bulk textarea{width:100%;margin:10px 0}
 }
 
 .ji-paid{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.ji-paid select,.ji-paid input{width:auto;max-width:150px;padding:5px 7px;font-size:.9rem}
+
+.py-rb{font-size:.8rem;color:var(--muted);white-space:nowrap;margin-top:3px}.py-rb a{text-decoration:none;margin-left:3px}
+.rb-line{display:flex;gap:10px;align-items:flex-start;margin:8px 0}.rb-line img{width:64px;height:64px;object-fit:cover;border-radius:8px}.rb-line.declined b{text-decoration:line-through}

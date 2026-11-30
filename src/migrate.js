@@ -769,6 +769,21 @@ ALTER TABLE job_invoices ADD COLUMN IF NOT EXISTS paid_on DATE;
 ALTER TABLE job_invoices ADD COLUMN IF NOT EXISTS paid_how TEXT;
 ALTER TABLE job_invoices ADD COLUMN IF NOT EXISTS paid_note TEXT;
 ALTER TABLE job_invoices ADD COLUMN IF NOT EXISTS paid_prev TEXT;
+-- Reimbursements: a receipt picture, the amount and what it was for; paid back with that week's pay.
+CREATE TABLE IF NOT EXISTS reimbursements (
+  id         SERIAL PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  crew_id    INTEGER NOT NULL REFERENCES crew(id) ON DELETE CASCADE,
+  day        DATE NOT NULL,
+  amount     NUMERIC(10,2) NOT NULL,
+  what       TEXT NOT NULL,
+  mime       TEXT NOT NULL,
+  data       BYTEA NOT NULL,
+  declined   BOOLEAN NOT NULL DEFAULT false,
+  note       TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS reimbursements_week ON reimbursements (company_id, day);
 CREATE INDEX IF NOT EXISTS contract_actuals_ref ON contract_actuals (company_id, ref) WHERE ref IS NOT NULL;
 `;
 

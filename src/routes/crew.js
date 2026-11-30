@@ -243,6 +243,21 @@ r.get('/:slug/day-photo/:id', A.requireCrew, async (req, res) => {
   if (!p) return res.status(404).end();
   res.set({ 'Content-Type': p.mime, 'Cache-Control': 'private, max-age=86400' }).send(p.data);
 });
+// Reimbursements: a receipt picture, the amount and what it was for; paid back with that week's pay.
+const RB = require('../reimburse');
+const rbManager = (req, res, next) => req.crew.is_manager ? next() : res.status(403).json({ error: 'Only managers can do that.' });
+const weekBack = (req, day) => H.myWeek(req.company, req.crew, day);
+r.post('/:slug/reimburse', A.requireCrew, async (req, res) => { const b = req.body || {}; await RB.add(req.company, req.crew, b, K.photoBytes); res.json(await weekBack(req, b.day)); });
+r.delete('/:slug/reimburse/:id', A.requireCrew, async (req, res) => {
+  const x = await RB.remove(req.company, Number(req.params.id), req.crew.is_manager ? null : req.crew);
+  res.json(x.crew_id === req.crew.id ? await weekBack(req, x.day) : await H.crewWeek(req.company, x.day));
+});
+r.post('/:slug/reimburse/:id/decline', A.requireCrew, rbManager, async (req, res) => { await RB.decline(req.company, Number(req.params.id), req.body || {}); res.json(await H.crewWeek(req.company, (req.body || {}).weekStart)); });
+r.get('/:slug/reimburse/:id/photo', A.requireCrew, async (req, res) => {
+  const p = await RB.photo(req.company.id, Number(req.params.id), req.crew.is_manager ? null : req.crew.id);
+  if (!p) return res.status(404).end();
+  res.set({ 'Content-Type': p.mime, 'Cache-Control': 'private, max-age=86400' }).send(p.data);
+});
 // Roads driven checklist: managers, and anyone the boss switches it on for.
 const DR = require('../drives');
 const drives = (req, res, next) => (req.crew.is_manager || require('../features').can(req.crew, 'drives')) ? next() : res.status(403).json({ error: 'The roads driven checklist is not switched on for you.' });

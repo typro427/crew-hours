@@ -582,6 +582,14 @@ r.delete('/contract/expenses/:id', async (req, res) => res.json(await CT.removeE
 
 /* -------------------------------- payroll ---------------------------------- */
 const PY = require('../payroll');
+const RB = require('../reimburse');
+r.get('/reimburse/:id/photo', async (req, res) => {
+  const p = await RB.photo(req.company.id, Number(req.params.id));
+  if (!p) return res.status(404).end();
+  res.set({ 'Content-Type': p.mime, 'Cache-Control': 'private, max-age=86400' }).send(p.data);
+});
+r.post('/reimburse/:id/decline', async (req, res) => { await RB.decline(req.company, Number(req.params.id), req.body || {}); res.json(await PY.week(req.company, (req.body || {}).weekStart)); });
+r.delete('/reimburse/:id', async (req, res) => { await RB.remove(req.company, Number(req.params.id), null); res.json(await PY.week(req.company, req.query.weekStart)); });
 r.get('/payroll', async (req, res) => res.json(await PY.week(req.company, req.query.start)));
 r.put('/payroll/pay/:crewId', async (req, res) => { await PY.setPay(req.company, Number(req.params.crewId), req.body || {}); res.json(await PY.week(req.company, (req.body || {}).weekStart)); });
 r.put('/payroll/extra', async (req, res) => { const ws = await PY.setExtra(req.company, req.body || {}); res.json(await PY.week(req.company, ws)); });

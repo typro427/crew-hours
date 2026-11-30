@@ -562,7 +562,11 @@
         var et = el('td', 'num'), ei = el('input'); ei.inputMode = 'decimal'; ei.placeholder = '$0'; ei.value = l.extra ? l.extra.toFixed(2) : ''; ei.setAttribute('aria-label', 'Extra or reimbursement for ' + p.name + ', ' + l.label);
         ei.title = l.note || 'Extra pay or a reimbursement for this week';
         ei.onchange = function () { pySave('PUT', '/api/admin/payroll/extra', { crewId: p.id, job: l.job, amount: ei.value }); };
-        et.appendChild(ei); tr.appendChild(et);
+        et.appendChild(ei);
+        if (l.reimb) { var rl = el('div', 'py-rb'); rl.appendChild(document.createTextNode('+ ' + m2(l.reimb) + ' receipts'));
+          (l.receipts || []).forEach(function (r) { var a = el('a', '', '📄'); a.href = '/api/admin/reimburse/' + r.id + '/photo'; a.target = '_blank'; a.rel = 'noopener'; a.title = r.day + ': ' + m2(r.amount) + ' ' + r.what; a.setAttribute('aria-label', 'Receipt: ' + a.title); rl.appendChild(a); });
+          et.appendChild(rl); }
+        tr.appendChild(et);
         tr.appendChild(el('td', '', l.method || (l.job === '' ? 'Not set' : '')));
         tr.appendChild(el('td', 'num' + (l.pay == null ? ' py-nopay' : ''), l.pay == null ? 'Set a rate' : m2(l.pay)));
         body.appendChild(tr);
@@ -683,6 +687,21 @@
       }
       box.appendChild(row);
     });
+    if ((p.receipts || []).length) {
+      any = true;
+      var rh = el('div', 'd'); rh.appendChild(el('div', 'k', 'Receipts to pay back · $' + Number(p.receiptTotal).toFixed(2)));
+      p.receipts.forEach(function (r) {
+        var ln = el('div', 'rb-line' + (r.declined ? ' declined' : ''));
+        var a = el('a'); a.href = '/api/admin/reimburse/' + r.id + '/photo'; a.target = '_blank'; a.rel = 'noopener';
+        var im = el('img'); im.src = a.href; im.alt = 'Receipt: ' + r.what; im.loading = 'lazy'; a.appendChild(im); ln.appendChild(a);
+        var t = el('div'); t.appendChild(el('b', '', '$' + r.amount.toFixed(2) + ' ')); t.appendChild(document.createTextNode(r.what + ' · ' + short(r.day)));
+        if (r.declined) t.appendChild(el('div', 'hint', 'Not paid back' + (r.note ? ': ' + r.note : '')));
+        var b = el('button', 'btn ghost small', r.declined ? 'Pay it back after all' : 'Don’t pay this back'); b.type = 'button';
+        b.onclick = function () { api('POST', '/api/admin/reimburse/' + r.id + '/decline', { undo: r.declined, weekStart: weekStart }).then(function () { loadWeek(weekStart); }); };
+        t.appendChild(b); ln.appendChild(t); rh.appendChild(ln);
+      });
+      box.appendChild(rh);
+    }
     if (!any) box.appendChild(el('p', 'muted', 'Nothing logged this week.'));
   }
   $('wk-prev').onclick = function () { pick = null; loadWeek(shift(weekStart, -7)); };

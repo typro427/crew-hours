@@ -413,7 +413,7 @@
     if(res.name) $("who-name").textContent = res.name;
     if(res.manager!==undefined && !!res.manager!==isBoss){ isBoss=!!res.manager; $("tab-crew").hidden=!isBoss; }
     applyAccess(res);
-    week=res.weekStart; days=res.days||{}; today=res.today; maxBack=(res.maxDaysBack!=null?res.maxDaysBack:settings.maxDaysBack); locked=!!res.locked;
+    week=res.weekStart; days=res.days||{}; today=res.today; rbWeek={ list:res.receipts||[], total:res.receiptTotal||0 }; maxBack=(res.maxDaysBack!=null?res.maxDaysBack:settings.maxDaysBack); locked=!!res.locked;
     $("who-name").textContent = res.name; $("who").hidden=false;
     var dates = weekDates(week);
     sel = select && dates.indexOf(select)!==-1 ? select : (dates.indexOf(today)!==-1 ? today : dates[6]);
@@ -463,8 +463,49 @@
     ["start-in","end-in","out-in","back-in","summary-in","ojob-in","ostart-in","oend-in","oout-in","oback-in","osummary-in","save","break-add","obreak-add","break-remove","obreak-remove"]
       .forEach(function(id){ $(id).disabled = locked; });
     showTab(e && !(e.hours>0) && e.oHours>0 ? "other" : "work");
-    showCalc(); drawDayPhotos();
+    showCalc(); drawDayPhotos(); drawReceipts();
   }
+  // ---- receipts to be paid back ----
+  var rbWeek={ list:[], total:0 }, rbPick=null;
+  function money(n){ return "$"+Number(n||0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+  function rbItem(r, canRemove, onRemove, extra){
+    var row=el("div","rb-item"+(r.declined?" declined":"")), im=el("img"), mid=el("div"), amt=el("div","amt",money(r.amount));
+    im.alt="Receipt"; photoInto(im, r.id, "reimb"); im.onclick=function(){ if(im.src) viewer(im.src); };
+    mid.appendChild(el("div","",r.what)); mid.appendChild(el("div","sub",dayLabel(r.day)));
+    if(r.declined) mid.appendChild(el("div","no","Not paid back"+(r.note?": "+r.note:"")));
+    if(canRemove){ var x=el("button","linkbtn","Remove"); x.type="button"; x.onclick=function(){
+      if(x.textContent!=="Tap again to remove"){ x.textContent="Tap again to remove"; setTimeout(function(){ x.textContent="Remove"; },3000); return; } onRemove(x); }; mid.appendChild(x); }
+    if(extra) extra(mid);
+    row.appendChild(im); row.appendChild(mid); row.appendChild(amt);
+    return row;
+  }
+  function drawReceipts(){
+    var list=$("rb-list"); list.innerHTML="";
+    rbWeek.list.forEach(function(r){ list.appendChild(rbItem(r, !locked && !r.declined, function(btn){
+      btn.disabled=true; say($("rb-status"),"Removing…");
+      api("DELETE","/reimburse/"+r.id).then(function(res){ applyWeek(res, sel); say($("rb-status"),"Removed.","ok"); }).catch(function(e){ btn.disabled=false; say($("rb-status"),e.message,"err"); });
+    })); });
+    $("rb-sum").hidden=!rbWeek.list.length; $("rb-total").textContent=money(rbWeek.total);
+    $("rb-add").hidden=locked || !$("rb-form").hidden;
+    if(locked) $("rb-form").hidden=true;
+  }
+  $("rb-add").onclick=function(){
+    if(!rbPick){ rbPick=photoPicker(1, $("rb-status"), "📷 Picture of the receipt"); $("rb-pic").appendChild(rbPick.el); rbPick.el.querySelector("input").setAttribute("capture","environment"); rbPick.el.querySelector("input").multiple=false; }
+    var ds=$("rb-day"); ds.innerHTML="";
+    weekDates(week).filter(function(d){ return d<=today; }).reverse().forEach(function(d){ var o=el("option","",dayLabel(d)+(d===today?" (today)":"")); o.value=d; ds.appendChild(o); });
+    ds.value = sel<=today ? sel : today;
+    $("rb-form").hidden=false; $("rb-add").hidden=true; say($("rb-status"),"");
+  };
+  $("rb-cancel").onclick=function(){ $("rb-form").hidden=true; $("rb-add").hidden=locked; if(rbPick) rbPick.clear(); };
+  $("rb-form").onsubmit=function(ev){
+    ev.preventDefault();
+    var pics=rbPick ? rbPick.get() : [];
+    if(!pics.length) return say($("rb-status"),"Take a picture of the receipt first.","err");
+    $("rb-save").disabled=true; say($("rb-status"),"Saving…");
+    api("POST","/reimburse",{ day:$("rb-day").value, amount:$("rb-amt").value, what:$("rb-what").value, photo:pics[0] })
+      .then(function(res){ $("rb-save").disabled=false; $("rb-amt").value=""; $("rb-what").value=""; rbPick.clear(); $("rb-form").hidden=true; applyWeek(res, sel); say($("rb-status"),"Saved. It's paid back with this week's pay.","ok"); })
+      .catch(function(e){ $("rb-save").disabled=false; say($("rb-status"),e.message,"err"); });
+  };
   // ---- photos of the day's work ----
   function drawDayPhotos(){
     var e=days[sel], pics=(e && e.photos) || [], th=$("dp-thumbs"); th.innerHTML="";
@@ -675,6 +716,22 @@
         row.appendChild(th); }
       box.appendChild(row);
     });
+    if((p.receipts||[]).length){ any=true;
+      var rh=el("div","k","Receipts to pay back · "+money(p.receiptTotal)); rh.style.marginTop="10px"; box.appendChild(rh);
+      p.receipts.forEach(function(r){ box.appendChild(rbItem(r, false, null, function(mid){
+        var b=el("button","linkbtn", r.declined ? "Pay it back after all" : "Don't pay this back"); b.type="button";
+        function go(note){ b.disabled=true;
+          api("POST","/reimburse/"+r.id+"/decline",{ undo:r.declined, note:note||"", weekStart:crewData.weekStart }).then(function(res){ crewData=res; drawCrew(); }).catch(function(e){ b.disabled=false; setStatus("cw-status",e.message,"err"); }); }
+        b.onclick=function(){
+          if(r.declined) return go("");
+          b.hidden=true;
+          var why=el("input"); why.placeholder="Why? ("+p.name+" sees this)"; why.maxLength=200; why.setAttribute("aria-label","Why it isn't paid back");
+          var ok=el("button","ghost","Don't pay it back"); ok.type="button"; ok.onclick=function(){ go(why.value); };
+          mid.appendChild(why); mid.appendChild(ok); why.focus();
+        };
+        mid.appendChild(b);
+      })); });
+    }
     if(!any){ var n=document.createElement("p"); n.className="muted"; n.style.margin="0"; n.textContent="Nothing logged this week."; box.appendChild(n); }
   }
   $("cw-prev").onclick = function(){ pick=null; loadCrew(shift(crewWeek,-7)); };
@@ -698,7 +755,7 @@
   function photoInto(img, id, kind){
     var key=(kind||"task")+id;
     if(photoUrls[key]){ img.src=photoUrls[key]; return; }
-    fetch(API+(kind==="day" ? "/day-photo/" : kind==="road" ? "/road-photo/" : kind==="receipt" ? "/receipts/" : kind==="gate" ? "/gate/photo/" : "/tasks/photo/")+id, { headers:{ Authorization:"Bearer "+token } })
+    fetch(API+(kind==="day" ? "/day-photo/" : kind==="road" ? "/road-photo/" : kind==="receipt" ? "/receipts/" : kind==="reimb" ? "/reimburse/" : kind==="gate" ? "/gate/photo/" : "/tasks/photo/")+id+(kind==="reimb" ? "/photo" : ""), { headers:{ Authorization:"Bearer "+token } })
       .then(function(r){ if(!r.ok) throw 0; return r.blob(); })
       .then(function(b){ photoUrls[key]=URL.createObjectURL(b); img.src=photoUrls[key]; }).catch(function(){});
   }
