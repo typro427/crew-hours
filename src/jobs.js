@@ -144,9 +144,10 @@ async function addresses(companyId) {
     .sort((x, y) => x.address.localeCompare(y.address, 'en', { numeric: true }));
 }
 
+const JOB_WEEK_START = 0;   // Sunday
 /** Running totals for one person: this week and this month (jobs, hours on site, costs, and what it bills at the current rates). */
 async function totalsFor(company, crewId) {
-  const H = require('./hours'), JB = require('./jobbilling');
+  const JB = require('./jobbilling');
   const today = T.localNow(company.timezone).date, set = await JB.settings(company.id);
   const bill = j => (set.laborRate && j.hours != null ? (JB.billedHours(j, set) || 0) * set.laborRate : 0) + (j.chemCost || 0) * (1 + (set.chemMarkup || 0) / 100)
     + (j.materialCost || 0) * (1 + (set.matMarkup || 0) / 100) + (set.visitCharge || 0);
@@ -155,7 +156,8 @@ async function totalsFor(company, crewId) {
     const { jobs, totals } = await forOwner(company.id, { from, to, crew: crewId });
     return { ...totals, billed: r2(jobs.reduce((a, j) => a + bill(j), 0)), open: jobs.filter(j => j.timeIn && !j.timeOut).length, from, to };
   }
-  const ws = H.weekOf(company, today);
+  // Bill's billables week runs Sunday through Saturday, whatever day the payroll week starts on
+  const ws = T.weekStartOf(today, JOB_WEEK_START);
   // this month, one line per address billed (what each client's invoice will show)
   const mb = await JB.month(company, today.slice(0, 7), crewId);
   const byAddress = mb.clients.map(c => ({ address: c.address, customer: c.customer, visits: c.totals.visits, hours: c.totals.hours,

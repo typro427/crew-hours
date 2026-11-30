@@ -813,6 +813,7 @@ test('address jobs: running totals for the person; managers can view someone els
   const t = r.body.totals;
   assert.ok(t.month.jobs >= 3, JSON.stringify(t)); assert.ok(t.month.hours > 0); assert.ok(t.month.billed > 0, 'rates are set');
   assert.ok(t.week.jobs >= 1); assert.strictEqual(r.body.people, undefined, 'not a manager');
+  assert.strictEqual(new Date(t.week.from + 'T12:00:00Z').getUTCDay(), 0, "the billables week starts on Sunday"); assert.strictEqual(new Date(t.week.to + 'T12:00:00Z').getUTCDay(), 6);
   assert.strictEqual((await sam('GET', '/jobs?crew=' + jake1.id)).status, 403, 'only managers look at others');
   // make Jake a manager without address jobs: he lands on Sam's jobs, read-only
   await O('PUT', '/api/admin/crew/' + jake1.id, { manager: true, features: { ...jake1.features, jobs: false } });

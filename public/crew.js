@@ -1365,11 +1365,12 @@
     var formBox=el("div",""), list=el("div","tasklist"), empty=el("p","hint","No jobs yet. Tap + New job when you get to an address."), st=statusLine();
     empty.style.cssText="margin:0;text-align:center";
     [who,tots,top,formBox,list,empty,st].forEach(function(n){ root.appendChild(n); });
+    function shortDay(d){ var x=new Date(d+"T12:00:00"); return ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][x.getDay()]+" "+(x.getMonth()+1)+"/"+x.getDate(); }
     function drawTotals(t){
       tots.innerHTML=""; if(!t){ tots.hidden=true; return; } tots.hidden=false;
       [["This week",t.week],["This month",t.month]].forEach(function(x){
         var p=x[1], c=el("div","jt");
-        c.appendChild(el("div","jt-h",x[0]));
+        c.appendChild(el("div","jt-h",x[0]+(x[1]===t.week ? " · "+shortDay(p.from)+"–"+shortDay(p.to) : "")));
         c.appendChild(el("div","jt-big", t.rates ? money(p.billed) : p.hours+" h"));
         c.appendChild(el("div","jt-sub", t.rates ? "to bill" : "on site"));
         var g=el("div","jt-grid");
