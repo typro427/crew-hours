@@ -8,7 +8,8 @@ const M = require('./meters');
 
 const PER_FILE = 100;   // QuickBooks takes up to 100 invoices per import file
 const DEFAULTS = { billStep: 15, billRound: 'up', laborRate: null, chemMarkup: 0, matMarkup: 0, visitCharge: null,
-  laborItem: 'Labor', chemItem: 'Chemicals', matItem: 'Materials', visitItem: 'Service call', dueDays: 30, prefix: 'J', fromName: '', fromEmail: '', payTo: '' };
+  laborItem: 'Labor', chemItem: 'Chemicals', matItem: 'Materials', visitItem: 'Service call', dueDays: 30, prefix: 'J', fromName: '', fromEmail: '', payTo: '',
+  venmo: '', checkTo: '', checkMail: '', cash: false };
 
 async function settings(companyId) {
   const c = await db.one('SELECT job_billing FROM companies WHERE id=$1', [companyId]);
@@ -36,6 +37,12 @@ async function save(companyId, b) {
     prefix: b.prefix !== undefined ? String(b.prefix || '').trim().replace(/[^A-Za-z0-9-]/g, '').slice(0, 8) : cur.prefix,
     fromName: b.fromName !== undefined ? String(b.fromName || '').trim().replace(/\s+/g, ' ').slice(0, 80) : cur.fromName,
     payTo: b.payTo !== undefined ? String(b.payTo || '').trim().slice(0, 1000) : cur.payTo,
+    // ways to pay, on every invoice: Venmo (with a pay button), check (payable to, mail to), cash
+    venmo: b.venmo !== undefined ? (() => { const v = String(b.venmo || '').trim().replace(/^@+/, '').replace(/^https?:\/\/(?:www\.)?venmo\.com\/(?:u\/)?/i, '').replace(/[/?#].*$/, '');
+      if (v && !/^[A-Za-z0-9_-]{2,30}$/.test(v)) V.bad('The Venmo username is letters, numbers, - and _ only, like @Bill-Newhall.'); return v; })() : cur.venmo,
+    checkTo: b.checkTo !== undefined ? String(b.checkTo || '').trim().replace(/\s+/g, ' ').slice(0, 100) : cur.checkTo,
+    checkMail: b.checkMail !== undefined ? String(b.checkMail || '').trim().slice(0, 300) : cur.checkMail,
+    cash: b.cash !== undefined ? !!b.cash : !!cur.cash,
     fromEmail: b.fromEmail !== undefined ? (String(b.fromEmail || '').trim() ? V.email(b.fromEmail) : '') : cur.fromEmail
   };
   await db.q('UPDATE companies SET job_billing=$1 WHERE id=$2', [JSON.stringify(out), companyId]);

@@ -154,7 +154,14 @@
         <div><label for="ji-from">Invoices come from (name)</label><input id="ji-from" maxlength="80" placeholder="The crew member's name, e.g. Bill Newhaul"></div>
         <div><label for="ji-femail">Invoices come from (email)</label><input id="ji-femail" type="email" maxlength="200" placeholder="e.g. newtenn310@gmail.com"><span class="hint" id="ji-mbox"></span></div>
       </div>
-      <label for="ji-pay">How to pay <span class="hint">(printed at the bottom of every invoice)</span></label><textarea id="ji-pay" rows="2" maxlength="1000" placeholder="Make checks payable to Bill Newhaul. Mail to … or pay by Venmo @…"></textarea>
+      <h4 style="margin:14px 0 4px">How clients can pay <span class="hint">(shown at the bottom of every invoice)</span></h4>
+      <div class="grid2">
+        <div><label for="ji-venmo">Venmo username</label><input id="ji-venmo" maxlength="60" placeholder="@Bill-Newhall" autocapitalize="off" spellcheck="false"><span class="hint">The invoice gets a “Pay with Venmo” button with the amount filled in.</span></div>
+        <div><label for="ji-checkto">Checks payable to</label><input id="ji-checkto" maxlength="100" placeholder="Bill Newhall"></div>
+        <div><label for="ji-checkmail">Mail checks to</label><textarea id="ji-checkmail" rows="2" maxlength="300" placeholder="Street, city, state, ZIP"></textarea></div>
+        <div><label class="check" style="margin-top:22px"><input type="checkbox" id="ji-cash"> Cash accepted</label></div>
+      </div>
+      <label for="ji-pay">Anything else to say about paying <span class="hint">(optional)</span></label><textarea id="ji-pay" rows="2" maxlength="1000" placeholder="e.g. Questions? Call or text 423-555-0100."></textarea>
       <div class="row"><button class="btn small" type="submit">Save rates</button><span class="status" id="ji-status" role="status"></span></div>
       <div id="ji-files" class="row" style="flex-wrap:wrap;gap:8px"></div>
       <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:6px"><h3 style="margin:0">Invoices to send</h3><button class="btn small" type="button" id="ji-build">Make / update invoices for this month</button></div>

@@ -273,6 +273,7 @@ r.get('/job-invoices', async (req, res) => res.json({ ...(await JI.list(req.comp
 r.post('/job-invoices/build', async (req, res) => res.json(await JI.build(req.company, (req.body || {}).month)));
 r.put('/job-invoices/:id', async (req, res) => { await JI.edit(req.company.id, Number(req.params.id), req.body || {}); res.json(await JI.list(req.company, (req.body || {}).month)); });
 r.post('/job-invoices/:id/send', async (req, res) => { await JI.approveSend(req.company, Number(req.params.id), req.owner.name || req.owner.email, (req.body || {}).email); res.json(await JI.list(req.company, (req.body || {}).month)); });
+r.post('/job-invoices/:id/paid', async (req, res) => { await JI.markPaid(req.company, Number(req.params.id), req.body || {}); res.json(await JI.list(req.company, (req.body || {}).month)); });
 r.post('/job-invoices/:id/void', async (req, res) => { await JI.voidInvoice(req.company.id, Number(req.params.id), !!(req.body || {}).undo); res.json(await JI.list(req.company, (req.body || {}).month)); });
 r.get('/job-invoices/:id/view', async (req, res) => {
   const inv = await JI.getFull(req.company.id, Number(req.params.id));

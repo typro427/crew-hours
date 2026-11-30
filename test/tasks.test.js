@@ -766,7 +766,8 @@ test('job invoices: made as drafts from the crew member, approve each and it goe
   await O('POST', '/api/admin/members/import', { columns: ['Status', 'Last name', 'First name(s)', 'Deerfield address', 'Email 1'], rows: [
     { Status: 'Active', 'Last name': 'Meadows', 'First name(s)': 'Pat', 'Deerfield address': '141 Deer Meadow Dr', 'Email 1': 'Pat@Example.com' },
     { Status: 'Active', 'Last name': 'Tail', 'First name(s)': 'Wendy', 'Deerfield address': '305 Whitetail Lane' }] });
-  await O('PUT', '/api/admin/job-billing', { fromName: 'Bill Newhaul', fromEmail: 'newtenn310@gmail.com', payTo: 'Checks to Bill Newhaul' });
+  await O('PUT', '/api/admin/job-billing', { fromName: 'Bill Newhaul', fromEmail: 'newtenn310@gmail.com', payTo: 'Questions? Text Bill.', venmo: 'https://venmo.com/u/Bill-Newhaul', checkTo: 'Bill Newhaul', checkMail: '12 Oak St, Jacksboro TN', cash: true });
+  assert.strictEqual((await O('PUT', '/api/admin/job-billing', { venmo: 'bad name!' })).status, 400);
   send.outbox.length = 0;
   let r = await O('POST', '/api/admin/jobs/month/email', { month });
   assert.strictEqual(r.status, 200, JSON.stringify(r.body));
@@ -789,7 +790,9 @@ test('job invoices: made as drafts from the crew member, approve each and it goe
   page = await g.text(); assert.strictEqual(g.status, 200, page.slice(0, 300)); assert.match(page, /Approved and sent/);
   const out = send.outbox.find(m => m.to.includes('pat@example.com'));
   assert.ok(out); assert.strictEqual(out.fromName, 'Bill Newhaul'); assert.strictEqual(out.fromAddress, 'newtenn310@gmail.com');
-  assert.match(out.subject, /^Invoice J\d{6}-\d{3} from Bill Newhaul: \$/); assert.match(out.html, /Checks to Bill Newhaul/); assert.match(out.html, /Bill to/);
+  assert.match(out.subject, /^Invoice J\d{6}-\d{3} from Bill Newhaul: \$/); assert.match(out.html, /Questions\? Text Bill/);
+  assert.match(out.html, /venmo\.com\/\?txn=pay&amp;audience=private&amp;recipients=Bill-Newhaul&amp;amount=\d+\.\d{2}&amp;note=Invoice%20J/, 'a Venmo button with the amount');
+  assert.match(out.html, /payable to <b>Bill Newhaul<\/b>/); assert.match(out.html, /Mail to: 12 Oak St/); assert.match(out.html, /<b>Cash<\/b> accepted/); assert.match(out.html, /Bill to/);
   // only once
   g = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'email=pat%40example.com' });
   assert.strictEqual(g.status, 400); assert.match(await g.text(), /Already sent/);
@@ -800,6 +803,25 @@ test('job invoices: made as drafts from the crew member, approve each and it goe
   assert.strictEqual(r.status, 200, JSON.stringify(r.body));
   L = (await O('POST', '/api/admin/job-invoices/build', { month })).body;
   assert.ok(L.invoices.filter(i => i.address === '141 Deer Meadow Dr').every(i => i.status === 'sent'));
+  // paid: by check, with the number; undo; the other company can't
+  assert.strictEqual((await O('POST', `/api/admin/job-invoices/${pat.id}/paid`, { how: 'bitcoin', month })).status, 400);
+  assert.strictEqual((await O2('POST', `/api/admin/job-invoices/${pat.id}/paid`, { how: 'cash', month })).status, 400);
+  L = (await O('POST', `/api/admin/job-invoices/${pat.id}/paid`, { how: 'check', note: '#1042', day: '2026-12-03', month })).body;
+  let p2 = L.invoices.find(i => i.id === pat.id);
+  assert.deepStrictEqual([p2.status, p2.paidHow, p2.paidNote, p2.paidOn], ['paid', 'check', '#1042', '2026-12-03']);
+  assert.ok(L.totals.paid >= 1 && L.totals.paidTotal > 0);
+  L = (await O('POST', '/api/admin/job-invoices/build', { month })).body;
+  assert.strictEqual(L.invoices.find(i => i.id === pat.id).status, 'paid', 'rebuilding leaves paid ones alone');
+  L = (await O('POST', `/api/admin/job-invoices/${pat.id}/paid`, { undo: true, month })).body;
+  p2 = L.invoices.find(i => i.id === pat.id); assert.strictEqual(p2.status, 'sent'); assert.strictEqual(p2.paidHow, null);
+  // a draft paid in cash on the spot can't then be sent; undo puts it back to a draft
+  const d2 = L.invoices.find(i => i.status === 'draft');
+  if (d2) {
+    await O('POST', `/api/admin/job-invoices/${d2.id}/paid`, { how: 'cash', month });
+    assert.match((await O('POST', `/api/admin/job-invoices/${d2.id}/send`, { month })).body.error, /already marked paid/);
+    L = (await O('POST', `/api/admin/job-invoices/${d2.id}/paid`, { undo: true, month })).body;
+    assert.strictEqual(L.invoices.find(i => i.id === d2.id).status, 'draft');
+  }
   assert.strictEqual((await O2('GET', '/api/admin/job-invoices?month=' + month)).body.invoices.length, 0, 'other company');
   assert.strictEqual((await O2('GET', `/api/admin/job-invoices/${pat.id}/view`)).status, 404);
 });

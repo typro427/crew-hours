@@ -119,13 +119,14 @@ function invView(x, msg, err) {
     const i = x.inv, money = n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const bar = i.status === 'sent' ? `<p style="margin:0;font-size:17px"><b>✓ Sent</b> to ${esc(i.sent_to)} on ${esc(new Date(i.sent_at).toLocaleString('en-US', { timeZone: x.company.timezone || 'America/New_York' }))}.</p>`
       : i.status === 'void' ? '<p style="margin:0"><b>This invoice was cancelled.</b></p>'
+      : i.status === 'paid' ? `<p style="margin:0;font-size:17px"><b>✓ Paid</b> by ${esc({ venmo: 'Venmo', check: 'check', cash: 'cash', other: 'other' }[i.paid_how] || i.paid_how)}${i.paid_note ? ' (' + esc(i.paid_note) + ')' : ''}.</p>`
       : `<form method="post" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:0">
           <label style="flex:1 1 260px;font-weight:bold;font-size:14px">Send to (client's email)<br><input name="email" type="email" required value="${esc(i.email)}" placeholder="client@example.com" style="width:100%;box-sizing:border-box;font-size:17px;padding:10px;border:1px solid #bbb;border-radius:8px;margin-top:4px"></label>
           <button style="font-size:17px;font-weight:bold;padding:12px 18px;border:0;border-radius:8px;background:#e3a008;color:#1f2328;cursor:pointer">Approve &amp; send ${money(i.total)}</button></form>`;
     return invPage(`Invoice ${esc(i.number)}`, `<div style="max-width:808px;margin:0 auto;padding:16px">
       <div style="background:#fff;border:1px solid #ddd;border-radius:12px;padding:16px;margin-bottom:14px">${msg ? `<p style="margin:0 0 10px;color:${err ? '#b42318' : '#1a7f37'};font-weight:bold">${esc(msg)}</p>` : ''}${bar}
       <p style="margin:10px 0 0;color:#666;font-size:13px">This is exactly what the client gets, from ${esc(i.from_name)}${s.fromEmail ? ' (' + esc(s.fromEmail) + ')' : ''}.</p></div>
-      <div style="background:#fff;border:1px solid #ddd;border-radius:12px">${JI.invoiceHtml(i, s.payTo, s.fromEmail || i.crew_email)}</div></div>`);
+      <div style="background:#fff;border:1px solid #ddd;border-radius:12px">${JI.invoiceHtml(i, s, s.fromEmail || i.crew_email)}</div></div>`);
   });
 }
 app.get('/inv/:id/:token', async (req, res, next) => {

@@ -64,21 +64,40 @@ async function build(company, month) {
 
 async function list(company, month) {
   const m = JB.validMonth(month) ? month : JB.prevMonth(T.localNow(company.timezone).date);
-  const rows = await db.q(`SELECT i.*, to_char(i.invoice_date,'YYYY-MM-DD') AS invoice_date, to_char(i.due_date,'YYYY-MM-DD') AS due_date, c.name AS crew_name, c.email AS crew_email
+  const rows = await db.q(`SELECT i.*, to_char(i.invoice_date,'YYYY-MM-DD') AS invoice_date, to_char(i.due_date,'YYYY-MM-DD') AS due_date, to_char(i.paid_on,'YYYY-MM-DD') AS paid_on, c.name AS crew_name, c.email AS crew_email
     FROM job_invoices i LEFT JOIN crew c ON c.id=i.crew_id WHERE i.company_id=$1 AND i.month=$2 ORDER BY i.number`, [company.id, m]);
   const invoices = rows.map(r => ({ id: r.id, number: r.number, month: r.month, crewName: r.crew_name, fromName: r.from_name, address: r.address, customer: r.customer, email: r.email,
-    total: Number(r.total), status: r.status, sentAt: r.sent_at, sentTo: r.sent_to, invoiceDate: r.invoice_date, dueDate: r.due_date, visits: r.detail.visits.length, link: link(r) }));
+    total: Number(r.total), status: r.status, sentAt: r.sent_at, sentTo: r.sent_to, invoiceDate: r.invoice_date, dueDate: r.due_date, visits: r.detail.visits.length, link: link(r),
+    paidOn: r.paid_on, paidHow: r.paid_how, paidNote: r.paid_note }));
   const sum = k => Math.round(invoices.filter(k).reduce((a, i) => a + i.total, 0) * 100) / 100;
   return { month: m, label: JB.validMonth(m) ? new Date(m + '-15T12:00:00Z').toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : m,
     invoices, totals: { drafts: invoices.filter(i => i.status === 'draft').length, sent: invoices.filter(i => i.status === 'sent').length,
-      toSend: sum(i => i.status === 'draft'), sentTotal: sum(i => i.status === 'sent'), noEmail: invoices.filter(i => i.status === 'draft' && !i.email).length } };
+      toSend: sum(i => i.status === 'draft'), sentTotal: sum(i => i.status === 'sent'), noEmail: invoices.filter(i => i.status === 'draft' && !i.email).length,
+      paid: invoices.filter(i => i.status === 'paid').length, paidTotal: sum(i => i.status === 'paid') } };
 }
 
 const money = n => '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const ampm = t => { if (!t) return ''; const h = Number(t.slice(0, 2)); return `${h % 12 || 12}:${t.slice(3, 5)} ${h < 12 ? 'AM' : 'PM'}`; };
 
 /** The invoice itself, as the client sees it. From the crew member's name (not the company). */
-function invoiceHtml(inv, payTo, fromEmail) {
+/** "How to pay": Venmo (with a button that fills in the amount), check, cash, then any other note. */
+function payHtml(inv, set) {
+  const total = Number(inv.detail.totals.total) || 0, ways = [];
+  if (set.venmo) {
+    const url = `https://venmo.com/?txn=pay&audience=private&recipients=${encodeURIComponent(set.venmo)}&amount=${total.toFixed(2)}&note=${encodeURIComponent('Invoice ' + inv.number)}`;
+    ways.push(`<div style="margin:0 0 12px"><b>Venmo</b> @${esc(set.venmo)}<br><a href="${esc(url)}" style="display:inline-block;margin-top:6px;background:#008cff;color:#fff;padding:9px 16px;border-radius:20px;text-decoration:none;font-weight:bold">Pay ${money(total)} with Venmo</a>
+      <div style="color:#777;font-size:12px;margin-top:4px">Please put invoice ${esc(inv.number)} in the note.</div></div>`);
+  }
+  if (set.checkTo || set.checkMail) ways.push(`<div style="margin:0 0 12px"><b>Check</b>${set.checkTo ? ` payable to <b>${esc(set.checkTo)}</b>` : ''}${set.checkMail ? `<br><span style="white-space:pre-wrap">Mail to: ${esc(set.checkMail)}</span>` : ''}<br><span style="color:#777;font-size:12px">Write invoice ${esc(inv.number)} on the memo line.</span></div>`);
+  if (set.cash) ways.push(`<div style="margin:0 0 12px"><b>Cash</b> accepted. Ask for a receipt.</div>`);
+  if (!ways.length && !set.payTo) return '';
+  return `<div style="border-top:1px solid #ddd;padding-top:14px">${ways.length ? `<div style="font-size:11px;text-transform:uppercase;color:#777;letter-spacing:.06em;margin-bottom:8px">How to pay</div>${ways.join('')}` : ''}
+    ${set.payTo ? `<div style="white-space:pre-wrap">${esc(set.payTo)}</div>` : ''}</div>`;
+}
+
+function invoiceHtml(inv, set, fromEmail) {
+  if (typeof set === 'string' || !set) set = { payTo: set || '' };
+  const payTo = set.payTo;
   const d = inv.detail, t = d.totals, r = d.rates || {};
   const td = 'padding:7px 8px;border-bottom:1px solid #e3e3e3;font-size:14px;vertical-align:top', tr = td + ';text-align:right;white-space:nowrap';
   const th = 'padding:7px 8px;border-bottom:2px solid #222;font-size:11px;letter-spacing:.04em;text-transform:uppercase;text-align:left';
@@ -103,7 +122,7 @@ function invoiceHtml(inv, payTo, fromEmail) {
   </table></div>
   ${r.laborRate && showL ? `<p style="color:#666;font-size:12px;margin:8px 0 0">Labor at ${money(r.laborRate)} per hour${r.billStep ? `, billed in ${r.billStep}-minute increments` : ''}.</p>` : ''}
   <p style="font-size:20px;text-align:right;margin:18px 0"><b>Amount due: ${money(t.total)}</b></p>
-  ${payTo ? `<div style="border-top:1px solid #ddd;padding-top:12px;white-space:pre-wrap">${esc(payTo)}</div>` : ''}
+  ${payHtml(inv, set)}
   ${payTo && /reply/i.test(payTo) ? '' : '<p style="color:#777;font-size:12px;margin-top:18px">Questions? Reply to this email.</p>'}</div>`;
 }
 
@@ -129,6 +148,7 @@ async function approveSend(company, id, by, emailOverride) {
   const inv = await getFull(company.id, id);
   if (!inv) V.bad('That invoice was not found.');
   if (inv.status === 'sent') V.bad(`Already sent to ${inv.sent_to}.`);
+  if (inv.status === 'paid') V.bad('That invoice is already marked paid.');
   if (inv.status !== 'draft') V.bad('That invoice was cancelled.');
   if (!inv.email) V.bad("Add the client's email first.");
   const set = await JB.settings(company.id);
@@ -136,7 +156,7 @@ async function approveSend(company, id, by, emailOverride) {
   if (!claim.length) V.bad('That invoice is already being sent.');
   try {
     const fromEmail = set.fromEmail || inv.crew_email || '';
-    await send({ to: [inv.email], subject: `Invoice ${inv.number} from ${inv.from_name}: ${money(inv.total)}`, html: invoiceHtml(inv, set.payTo, fromEmail),
+    await send({ to: [inv.email], subject: `Invoice ${inv.number} from ${inv.from_name}: ${money(inv.total)}`, html: invoiceHtml(inv, set, fromEmail),
       fromName: inv.from_name, fromAddress: fromEmail || undefined, replyTo: fromEmail || undefined });
   } catch (e) { await db.q("UPDATE job_invoices SET status='draft' WHERE id=$1", [id]); throw e; }
   await db.q("UPDATE job_invoices SET status='sent', sent_at=now(), sent_to=$1, approved_by=$2 WHERE id=$3", [inv.email, String(by || '').slice(0, 120), id]);
@@ -145,6 +165,24 @@ async function approveSend(company, id, by, emailOverride) {
 async function voidInvoice(companyId, id, undo) {
   const r = await db.q(`UPDATE job_invoices SET status=$1 WHERE id=$2 AND company_id=$3 AND status=$4 RETURNING id`, undo ? ['draft', id, companyId, 'void'] : ['void', id, companyId, 'draft']);
   if (!r.length) V.bad(undo ? 'That invoice is not cancelled.' : 'Only invoices not sent yet can be cancelled.');
+}
+
+/** Mark an invoice paid: how (Venmo, check, cash, other), the day, and a check number or note. Undo puts it back. */
+const HOW = { venmo: 'Venmo', check: 'Check', cash: 'Cash', other: 'Other' };
+async function markPaid(company, id, b) {
+  const inv = await getFull(company.id, id);
+  if (!inv) V.bad('That invoice was not found.');
+  if (b.undo) {
+    if (inv.status !== 'paid') V.bad('That invoice is not marked paid.');
+    await db.q("UPDATE job_invoices SET status=COALESCE(paid_prev, CASE WHEN sent_at IS NULL THEN 'draft' ELSE 'sent' END), paid_on=NULL, paid_how=NULL, paid_note=NULL, paid_prev=NULL WHERE id=$1", [id]);
+    return;
+  }
+  if (inv.status === 'void') V.bad('That invoice was cancelled.');
+  if (inv.status === 'sending') V.bad('That invoice is being sent. Try again in a moment.');
+  const how = HOW[b.how] ? b.how : V.bad('Pick how it was paid: Venmo, check, cash or other.');
+  const day = b.day ? (T.isDate(String(b.day)) ? String(b.day) : V.bad('Pick the day it was paid.')) : T.localNow(company.timezone).date;
+  const note = String(b.note || '').trim().slice(0, 120);
+  await db.q("UPDATE job_invoices SET paid_prev=CASE WHEN status='paid' THEN paid_prev ELSE status END, status='paid', paid_on=$1, paid_how=$2, paid_note=$3 WHERE id=$4", [day, how, note, id]);
 }
 
 /** The boss's monthly email: every invoice ready to go, each with a Review & send link. */
@@ -168,4 +206,4 @@ async function sendMonthly(company, month) {
   return e;
 }
 
-module.exports = { build, list, edit, approveSend, voidInvoice, invoiceHtml, getFull, sendMonthly, okToken, link, token };
+module.exports = { build, list, edit, approveSend, voidInvoice, markPaid, invoiceHtml, getFull, sendMonthly, okToken, link, token };

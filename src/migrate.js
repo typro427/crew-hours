@@ -764,6 +764,11 @@ CREATE TABLE IF NOT EXISTS cw_pending (
 -- Bank statements on the contract tab: each transaction saved carries a fingerprint, so a statement uploaded twice
 -- isn't counted twice. line_key 'received' = money in (payments received), not spending.
 ALTER TABLE contract_actuals ADD COLUMN IF NOT EXISTS ref TEXT;
+-- Bill's invoices: marked paid, and how (Venmo, check, cash)
+ALTER TABLE job_invoices ADD COLUMN IF NOT EXISTS paid_on DATE;
+ALTER TABLE job_invoices ADD COLUMN IF NOT EXISTS paid_how TEXT;
+ALTER TABLE job_invoices ADD COLUMN IF NOT EXISTS paid_note TEXT;
+ALTER TABLE job_invoices ADD COLUMN IF NOT EXISTS paid_prev TEXT;
 CREATE INDEX IF NOT EXISTS contract_actuals_ref ON contract_actuals (company_id, ref) WHERE ref IS NOT NULL;
 `;
 

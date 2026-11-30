@@ -1525,6 +1525,7 @@
     set('ji-rate', s.laborRate); set('ji-visit', s.visitCharge); set('ji-chem', s.chemMarkup || ''); set('ji-mat', s.matMarkup || ''); set('ji-due', s.dueDays); set('ji-prefix', s.prefix);
     set('ji-litem', s.laborItem); set('ji-citem', s.chemItem); set('ji-mitem', s.matItem); set('ji-vitem', s.visitItem);
     set('ji-from', s.fromName); set('ji-femail', s.fromEmail); set('ji-pay', s.payTo);
+    set('ji-venmo', s.venmo ? '@' + s.venmo : ''); set('ji-checkto', s.checkTo); set('ji-checkmail', s.checkMail); $('ji-cash').checked = !!s.cash;
     loadInvoices(b.month);
     var t = b.totals, crewQ = '&crew=' + encodeURIComponent($('jb-crew').value);
     $('ji-sum').textContent = b.label + ': ' + money2(t.total) + ' to bill · ' + t.clients + ' client' + (t.clients === 1 ? '' : 's') + ' · ' + t.visits + ' visit' + (t.visits === 1 ? '' : 's') + ' · ' + t.hours + ' h' + (t.open ? ' · ' + t.open + ' with no time out' : '');
@@ -1555,7 +1556,7 @@
   $('ji-form').onsubmit = function (e) {
     e.preventDefault();
     api('PUT', '/api/admin/job-billing', { month: jiMonth(), crew: $('jb-crew').value, billStep: Number($('ji-step').value.split('|')[0]), billRound: $('ji-step').value.split('|')[1], laborRate: $('ji-rate').value, visitCharge: $('ji-visit').value, chemMarkup: $('ji-chem').value, matMarkup: $('ji-mat').value,
-      dueDays: $('ji-due').value || 30, prefix: $('ji-prefix').value, fromName: $('ji-from').value, fromEmail: $('ji-femail').value, payTo: $('ji-pay').value, laborItem: $('ji-litem').value, chemItem: $('ji-citem').value, matItem: $('ji-mitem').value, visitItem: $('ji-vitem').value })
+      dueDays: $('ji-due').value || 30, prefix: $('ji-prefix').value, fromName: $('ji-from').value, fromEmail: $('ji-femail').value, payTo: $('ji-pay').value, venmo: $('ji-venmo').value, checkTo: $('ji-checkto').value, checkMail: $('ji-checkmail').value, cash: $('ji-cash').checked, laborItem: $('ji-litem').value, chemItem: $('ji-citem').value, matItem: $('ji-mitem').value, visitItem: $('ji-vitem').value })
       .then(function (b) { drawJobMonth(b); status('ji-status', 'Saved.', 'ok'); }).catch(function (e2) { status('ji-status', e2.message, 'err'); });
   };
   function loadInvoices(m) { return api('GET', '/api/admin/job-invoices?month=' + (m || jiMonth())).then(drawInvoices).catch(function (e) { status('ji-status', e.message, 'err'); }); }
@@ -1564,7 +1565,7 @@
     var fe = $('ji-femail').value.trim().toLowerCase();
     $('ji-mbox').textContent = !fe ? '' : jb.mailbox === fe ? ' ✓ connected: sent from this address' : ' Not connected yet: sent from the app\'s address in this name, and replies go here.';
     var t = L.totals, body = $('ji-ibody'); body.innerHTML = '';
-    $('ji-isum').textContent = L.invoices.length ? t.drafts + ' waiting to send (' + money2(t.toSend) + ') · ' + t.sent + ' sent (' + money2(t.sentTotal) + ')' + (t.noEmail ? ' · ' + t.noEmail + ' need a client email' : '') : 'No invoices made for ' + L.label + ' yet. They are made on the 1st for the month before, or tap Make / update invoices.';
+    $('ji-isum').textContent = L.invoices.length ? t.drafts + ' waiting to send (' + money2(t.toSend) + ') · ' + t.sent + ' sent, not paid yet (' + money2(t.sentTotal) + ')' + (t.paid ? ' · ' + t.paid + ' paid (' + money2(t.paidTotal) + ')' : '') + (t.noEmail ? ' · ' + t.noEmail + ' need a client email' : '') : 'No invoices made for ' + L.label + ' yet. They are made on the 1st for the month before, or tap Make / update invoices.';
     L.invoices.forEach(function (i) {
       var tr = el('tr');
       tr.appendChild(el('td', '', i.number));
@@ -1576,7 +1577,9 @@
       tr.appendChild(et);
       tr.appendChild(el('td', '', i.fromName));
       tr.appendChild(el('td', 'num', money2(i.total)));
-      tr.appendChild(el('td', i.status === 'sent' ? 'ok' : '', i.status === 'sent' ? '✓ Sent ' + new Date(i.sentAt).toLocaleDateString([], { month: 'short', day: 'numeric' }) : i.status === 'void' ? 'Cancelled' : 'Waiting for you'));
+      var HOWS = { venmo: 'Venmo', check: 'check', cash: 'cash', other: 'other' }, shortD = function (d) { return new Date(d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString([], { month: 'short', day: 'numeric' }); };
+      tr.appendChild(el('td', i.status === 'sent' || i.status === 'paid' ? 'ok' : '', i.status === 'paid' ? '✓ Paid by ' + HOWS[i.paidHow] + (i.paidNote ? ' (' + i.paidNote + ')' : '') + ' · ' + shortD(i.paidOn)
+        : i.status === 'sent' ? '✓ Sent ' + shortD(i.sentAt) + ', not paid yet' : i.status === 'void' ? 'Cancelled' : 'Waiting for you'));
       var at = el('td'), v = el('a', 'btn ghost small', 'View'); v.href = '/api/admin/job-invoices/' + i.id + '/view'; v.target = '_blank'; v.rel = 'noopener'; at.appendChild(v);
       function act(label, cls, fn) { var b = el('button', cls, label); b.type = 'button'; b.onclick = fn; at.appendChild(b); return b; }
       if (i.status === 'draft') {
@@ -1586,7 +1589,23 @@
           api('POST', '/api/admin/job-invoices/' + i.id + '/send', { month: L.month }).then(function (r) { drawInvoices(r); status('ji-status', 'Sent ' + i.number + ' to ' + i.customer + '.', 'ok'); }).catch(function (e) { status('ji-status', e.message, 'err'); });
         });
         act('Cancel', 'btn ghost small', function () { api('POST', '/api/admin/job-invoices/' + i.id + '/void', { month: L.month }).then(drawInvoices).catch(function (e) { status('ji-status', e.message, 'err'); }); });
-      } else if (i.status === 'void') act('Undo', 'btn ghost small', function () { api('POST', '/api/admin/job-invoices/' + i.id + '/void', { undo: true, month: L.month }).then(drawInvoices).catch(function (e) { status('ji-status', e.message, 'err'); }); });
+      }
+      if (i.status === 'draft' || i.status === 'sent') {
+        var pb = act('Mark paid', 'btn ghost small', function () {
+          pb.hidden = true;
+          var f = el('div', 'ji-paid'), how = el('select'), day = el('input'), note = el('input'), ok = el('button', 'btn small', 'Save'), no = el('button', 'btn ghost small', 'Cancel');
+          how.setAttribute('aria-label', 'How it was paid'); [['venmo', 'Venmo'], ['check', 'Check'], ['cash', 'Cash'], ['other', 'Other']].forEach(function (o) { var op = el('option', '', o[1]); op.value = o[0]; how.appendChild(op); });
+          day.type = 'date'; day.value = me_today() || new Date().toISOString().slice(0, 10); day.setAttribute('aria-label', 'Day paid');
+          note.maxLength = 120; note.setAttribute('aria-label', 'Check number or note');
+          how.onchange = function () { note.placeholder = how.value === 'check' ? 'Check #' : 'Note (optional)'; }; how.onchange();
+          ok.type = no.type = 'button';
+          no.onclick = function () { f.remove(); pb.hidden = false; };
+          ok.onclick = function () { api('POST', '/api/admin/job-invoices/' + i.id + '/paid', { how: how.value, day: day.value, note: note.value, month: L.month }).then(function (r) { drawInvoices(r); status('ji-status', i.number + ' marked paid.', 'ok'); }).catch(function (e) { status('ji-status', e.message, 'err'); }); };
+          [how, day, note, ok, no].forEach(function (n) { f.appendChild(n); }); at.appendChild(f); how.focus();
+        });
+      }
+      if (i.status === 'paid') act('Not paid', 'btn ghost small', function () { api('POST', '/api/admin/job-invoices/' + i.id + '/paid', { undo: true, month: L.month }).then(drawInvoices).catch(function (e) { status('ji-status', e.message, 'err'); }); });
+      else if (i.status === 'void') act('Undo', 'btn ghost small', function () { api('POST', '/api/admin/job-invoices/' + i.id + '/void', { undo: true, month: L.month }).then(drawInvoices).catch(function (e) { status('ji-status', e.message, 'err'); }); });
       body.appendChild(tr);
     });
   }
