@@ -712,6 +712,8 @@ function Log(editDate){
   const logs = sortedLogs().reverse().slice(0,21);
   $view.innerHTML = `
     <h1>Daily log</h1><p class="muted small">Record readings once a day. Low chlorine gets flagged right away.</p>
+    <div class="row wrap" style="margin:-4px 0 12px"><button class="btn small" type="button" id="lim-btn">⬆ Upload many days at once</button></div>
+    <div id="lim-slot"></div>
     <form class="card" id="lf">
       <div class="grid2">
         <div class="field"><label for="f-date">Date</label><input type="date" id="f-date" value="${date}" max="${TODAY}"></div>
@@ -735,6 +737,7 @@ function Log(editDate){
   const dl = document.getElementById("dellog");
   if(dl) dl.onclick = () => { if(!dl.dataset.armed){ dl.dataset.armed=1; dl.textContent="Tap again to delete"; return; } change("DELETE", "/logs/"+date, null, () => Log(TODAY)); };
   document.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => Log(b.dataset.edit));
+  document.getElementById("lim-btn").onclick = () => logImport(document.getElementById("lim-slot"));
   document.getElementById("lf").onsubmit = e => {
     e.preventDefault();
     const num = id => { const v = parseFloat(document.getElementById(id).value.replace(/,/g,"")); return isNaN(v) ? null : v; };
@@ -742,6 +745,68 @@ function Log(editDate){
     if(!entry.date || entry.dist==null){ document.getElementById("saved").innerHTML = '<span class="flag">Date and distribution chlorine are required.</span>'; return; }
     const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
     change("POST", "/logs", entry, () => { Log(entry.date); document.getElementById("saved").textContent = "Saved ✓"; }).catch(() => { btn.disabled = false; });
+  };
+}
+
+/* ---- many days of the daily log at once ---- */
+function logImport(slot){
+  slot.innerHTML = `<div class="card"><h2>Upload many days at once</h2>
+    <p class="small muted" style="margin-top:0">Your log spreadsheet (Excel or CSV, one sheet per month is fine), a PDF report with text in it, or rows copied from a spreadsheet. Nothing is saved until you check it and tap Import.</p>
+    <div class="field"><label for="lim-file">File</label><input type="file" id="lim-file" accept=".xlsx,.csv,.txt,.pdf,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></div>
+    <div class="field"><label for="lim-text">Or paste the rows</label><textarea id="lim-text" rows="5" placeholder="Date&#9;Entry point&#9;Distribution&#9;Meter&#9;Pump hours&#9;Notes&#10;11/1/2026&#9;1.10&#9;0.60&#9;1204500&#9;6.5&#10;11/2/2026&#9;1.05&#9;0.55&#9;1209800&#9;7&#9;Flushed hydrant 3"></textarea>
+      <div class="hint">Columns are found by their headings: date, entry point chlorine, distribution chlorine, master meter, pump hours, notes. Without headings, use that order. A sheet with a Day column (1–31) works if the month is written above it, like “November 2026”.</div></div>
+    <div class="row wrap"><button class="btn primary small" type="button" id="lim-read">Read it</button><button class="btn small" type="button" id="lim-tpl">Download a template</button><button class="btn small" type="button" id="lim-x">Cancel</button></div>
+    <div id="lim-out"></div></div>`;
+  slot.querySelector("#lim-x").onclick = () => slot.innerHTML = "";
+  slot.querySelector("#lim-tpl").onclick = () => {
+    const rows = [["Date","Entry point chlorine (mg/L)","Distribution chlorine (mg/L)","Master meter (gal)","Pump hours","Notes"]];
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([rows.map(r=>r.map(c=>`"${c}"`).join(",")).join("\r\n")+"\r\n"], {type:"text/csv"}));
+    a.download = "daily-log.csv"; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  };
+  const out = slot.querySelector("#lim-out");
+  slot.querySelector("#lim-read").onclick = async () => {
+    const f = slot.querySelector("#lim-file").files[0], t = slot.querySelector("#lim-text").value;
+    if(!f && !t.trim()){ out.innerHTML = '<p class="flag small" style="margin-top:10px">Pick a file or paste the rows first.</p>'; return; }
+    out.innerHTML = '<p class="small muted" style="margin-top:10px">Reading…</p>';
+    try{
+      const h = { "x-ch":"1", "Content-Type":"application/octet-stream" }; if(CREW && TOKEN) h.Authorization = "Bearer " + TOKEN;
+      const r = await fetch(API + "/log-import/read", { method:"POST", headers:h, body: f ? await f.arrayBuffer() : new Blob([t]), credentials:"same-origin" });
+      const j = await r.json().catch(()=>({}));
+      if(!r.ok) throw new Error(j.error || "That couldn't be read.");
+      logPreview(out, j);
+    }catch(e){ out.innerHTML = `<p class="flag small" style="margin-top:10px">${esc(e.message)}</p>`; }
+  };
+}
+function logPreview(out, d){
+  const min = DB.system.minCl, cnt = k => d.days.filter(x=>x.action===k).length;
+  const cell = (v, was, low) => `<td class="r num ${low?"flag":""}">${v==null?'<span class="muted">—</span>':(v>=1000?v.toLocaleString():fmt(v))}${low?" ⚠":""}${was!==undefined && was!==v && v!=null && was!=null?`<div class="tiny muted">was ${was>=1000?was.toLocaleString():fmt(was)}</div>`:""}</td>`;
+  const names = { ep:"entry point", dist:"distribution", meter:"meter", pump:"pump hours", notes:"notes" };
+  out.innerHTML = `<h3 style="margin:14px 0 4px">Found ${d.days.length} day${d.days.length===1?"":"s"}: ${short(d.days[0].date)} to ${short(d.days[d.days.length-1].date)}</h3>
+    <p class="small muted" style="margin:0 0 8px">${cnt("new")} new · ${cnt("update")} change what's logged · ${cnt("same")} already logged the same. Read: ${d.columns.map(k=>names[k]||k).join(", ")}${d.guessed?" (no headings, so the columns were taken in order: date, entry point, distribution, meter, pump hours, notes)":""}.</p>
+    ${d.hasUsed && !d.columns.includes("meter")?`<p class="flag small">The file has gallons used per day, but the log keeps the master meter reading, so gallons used isn't imported.</p>`:""}
+    ${d.tooMany?`<p class="flag small">Only the last 400 days are shown. Upload a year at a time.</p>`:""}
+    ${d.days.some(x=>x.dist!=null && x.dist<min)?`<p class="small"><span class="flag">⚠ ${d.days.filter(x=>x.dist!=null && x.dist<min).length} day(s) below the ${min} mg/L minimum.</span> They're imported as they are; add a note on what was done.</p>`:""}
+    <label class="small" style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="lim-all" style="width:18px;min-height:0" checked> Select all</label>
+    <div style="overflow-x:auto;max-height:520px;overflow-y:auto"><table class="lim-tbl"><thead><tr><th></th><th>Date</th><th class="r">Entry pt.</th><th class="r">Dist.</th><th class="r">Meter</th><th class="r">Pump</th><th>Notes</th></tr></thead><tbody>
+    ${d.days.map((x,i)=>`<tr data-i="${i}" class="${x.action==="same"?"muted":""}"><td><input type="checkbox" class="lc" ${x.action==="same"||x.problems.some(p=>/future/.test(p))?"":"checked"} aria-label="Import ${x.date}" style="width:18px;min-height:0"></td>
+      <td style="white-space:nowrap">${short(x.date)} ${x.action==="new"?'<span class="badge good">New</span>':x.action==="update"?'<span class="badge neutral">Changes yours</span>':'<span class="badge neutral">Same</span>'}${x.problems.length?`<div class="tiny" style="color:var(--crit-text)">${esc(x.problems.join("; "))}</div>`:""}</td>
+      ${cell(x.ep, x.was&&x.was.ep)}${cell(x.dist, x.was&&x.was.dist, x.dist!=null && x.dist<min)}${cell(x.meter, x.was&&x.was.meter)}${cell(x.pump, x.was&&x.was.pump)}
+      <td class="small">${esc(x.notes||"")}</td></tr>`).join("")}
+    </tbody></table></div>
+    <p class="tiny muted">A blank in the file keeps what's already logged for that day.</p>
+    <div class="row wrap" style="margin-top:10px"><button class="btn primary" type="button" id="lim-go">Import</button><span class="small" id="lim-msg"></span></div>`;
+  const boxes = () => [...out.querySelectorAll(".lc")];
+  const count = () => { const n = boxes().filter(b=>b.checked).length; out.querySelector("#lim-go").textContent = `Import ${n} day${n===1?"":"s"}`; out.querySelector("#lim-go").disabled = !n; };
+  boxes().forEach(b => b.onchange = count); count();
+  out.querySelector("#lim-all").onchange = e => { boxes().forEach(b => b.checked = e.target.checked); count(); };
+  out.querySelector("#lim-go").onclick = () => {
+    const days = boxes().filter(b=>b.checked).map(b => { const x = d.days[+b.closest("tr").dataset.i]; return { date:x.date, ep:x.ep, dist:x.dist, meter:x.meter, pump:x.pump, notes:x.notes }; });
+    out.querySelector("#lim-go").disabled = true;
+    change("POST", "/log-import", { days }, () => {
+      const r = DB.imported; Log(TODAY);
+      const msg = document.createElement("div"); msg.className = "alert good"; msg.innerHTML = `<span class="badge good">${ICON.good}Imported</span><div class="small"><b>${r.added} day${r.added===1?"":"s"} added, ${r.updated} updated.</b> They're in the monthly report too.</div>`;
+      $view.insertBefore(msg, $view.children[2] || null);
+    }).catch(() => { out.querySelector("#lim-go").disabled = false; });
   };
 }
 

@@ -129,6 +129,8 @@ function mount(r, prefix, guard, who) {
   r.delete(prefix + '/items/:id', ...g, async (req, res) => res.json(await removeItem(req.company, Number(req.params.id))));
   r.post(prefix + '/items/:id/record', ...g, async (req, res) => res.json(await record(req.company, who(req), Number(req.params.id), req.body || {})));
   r.post(prefix + '/import/read', ...g, async (req, res) => res.json(await require('./cwimport').read(req.company, req.body)));
+  r.post(prefix + '/log-import/read', ...g, async (req, res) => res.json(await require('./cwlogimport').read(req.company, req.body)));
+  r.post(prefix + '/log-import', ...g, async (req, res) => { const r2 = await require('./cwlogimport').apply(req.company, who(req), req.body || {}); res.json({ ...(await all(req.company)), imported: r2 }); });
   r.post(prefix + '/import', ...g, async (req, res) => res.json(await require('./cwimport').apply(req.company, req.body || {})));
   r.delete(prefix + '/history/:id', ...g, async (req, res) => res.json(await removeRecord(req.company, Number(req.params.id))));
   require('./cwresults').mount(r, prefix, guard, who);   // sample results: import and viewer

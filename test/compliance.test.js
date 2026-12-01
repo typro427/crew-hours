@@ -135,3 +135,36 @@ test('import a sample schedule: CSV with headings, an Excel file, pasted rows; p
   assert.strictEqual(r.body.added + r.body.updated, 4);
   assert.strictEqual((await scott('POST', '/cw/import', { rows: [{ name: 'X', months: null }] })).status, 400);
 });
+
+test('daily log: many days at once from a spreadsheet, pasted rows; preview, then import', async () => {
+  const raw = async (path, body) => { const r = await fetch(`${base}/api/c/${slug}/cw${path}`, { method: 'POST', headers: { 'x-ch': '1', 'Content-Type': 'application/octet-stream', Authorization: scott.tok }, body }); return { status: r.status, body: await r.json() }; };
+  // a day already logged
+  await scott('POST', '/cw/logs', { date: '2026-10-02', dist: 0.5, ep: 1.0, meter: 1209000, notes: 'Hand logged' });
+  // an Excel workbook, a sheet per month, a Day column with the month above it
+  const ExcelJS = require('exceljs'); const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Oct 2026');
+  ws.addRow(['Deerfield Water System - Daily Operating Log']); ws.addRow(['October 2026']);
+  ws.addRow(['Day', 'Entry Point Cl2 (mg/L)', 'Distribution Residual (mg/L)', 'Master Meter', 'Pump Hrs', 'Remarks']);
+  ws.addRow([1, 1.1, 0.6, 1204500, 6.5, '']); ws.addRow([2, 1.05, 0.55, 1209800, 7, 'Flushed hydrant 3']); ws.addRow([3, '', '', '', '', '']); ws.addRow([4, 1.0, 0.15, 1215000, 6, '']);
+  const ws2 = wb.addWorksheet('Notes'); ws2.addRow(['Nothing here']);
+  let r = await raw('/log-import/read', Buffer.from(await wb.xlsx.writeBuffer()));
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.deepStrictEqual(r.body.days.map(d => [d.date, d.ep, d.dist, d.meter, d.pump, d.action]),
+    [['2026-10-01', 1.1, 0.6, 1204500, 6.5, 'new'], ['2026-10-02', 1.05, 0.55, 1209800, 7, 'update'], ['2026-10-04', 1, 0.15, 1215000, 6, 'new']]);
+  assert.strictEqual(r.body.days[1].was.dist, 0.5);
+  r = await scott('POST', '/cw/log-import', { days: r.body.days });
+  assert.deepStrictEqual(r.body.imported, { added: 2, updated: 1 });
+  const l2 = r.body.logs.find(l => l.date === '2026-10-02');
+  assert.deepStrictEqual([l2.dist, l2.meter, l2.notes], [0.55, 1209800, 'Flushed hydrant 3']);
+  // pasted, no headings; a blank keeps what's logged
+  r = await raw('/log-import/read', '10/2/2026\t\t0.58\n10/5/2026\t1.2\t0.7\t1220000\t5\tNew pump seal');
+  assert.deepStrictEqual(r.body.days.map(d => [d.date, d.ep, d.dist, d.action]), [['2026-10-02', null, 0.58, 'update'], ['2026-10-05', 1.2, 0.7, 'new']]);
+  assert.ok(r.body.guessed);
+  r = await scott('POST', '/cw/log-import', { days: r.body.days });
+  const again = r.body.logs.find(l => l.date === '2026-10-02');
+  assert.deepStrictEqual([again.ep, again.dist, again.meter, again.notes], [1.05, 0.58, 1209800, 'Flushed hydrant 3']);
+  // nothing readable; a future day refused
+  assert.strictEqual((await raw('/log-import/read', 'hello there')).status, 400);
+  assert.strictEqual((await scott('POST', '/cw/log-import', { days: [{ date: '2099-01-01', dist: 1 }] })).status, 400);
+  assert.strictEqual((await scott('POST', '/cw/log-import', { days: [{ date: '2026-10-06', dist: 99 }] })).status, 400);
+});

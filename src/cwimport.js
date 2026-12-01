@@ -210,4 +210,4 @@ async function apply(company, b) {
   return { added, updated, removed, ...(await require('./compliance').all(company)) };
 }
 
-module.exports = { read, apply, months, dateOf, understand };
+module.exports = { read, apply, months, dateOf, understand, csvRows };
