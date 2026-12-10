@@ -614,11 +614,11 @@ r.get('/export.csv', async (req, res) => {
                            WHERE e.company_id=$1 AND e.day BETWEEN $2 AND $3 ORDER BY e.day, lower(cr.name)`, [c.id, from, to]);
   const m = c.main_label, o = c.other_label;
   const head = ['Date', 'Day', 'Name', `${m} start`, `${m} end`, 'Clocked out', 'Clocked back in', `${m} hours`, 'What they did',
-                `${o} for`, `${o} start`, `${o} end`, `${o} clocked out`, `${o} clocked back in`, `${o} hours`, `${o} notes`, 'Day total', 'Last saved'];
+                `${o} for`, `${o} start`, `${o} end`, `${o} clocked out`, `${o} clocked back in`, `${o} hours`, `${o} notes`, 'Day total', 'Tractor hours', 'Excavator hours', 'Dump truck loads', 'Last saved'];
   const lines = [head.map(csvCell).join(',')];
   rows.forEach(e => lines.push([e.day, T.dayName(e.day), e.name, e.start_t, e.end_t, e.out_t, e.back_t, Number(e.hours).toFixed(2), e.summary,
     e.o_job, e.o_start, e.o_end, e.o_out, e.o_back, Number(e.o_hours).toFixed(2), e.o_summary, (Number(e.hours) + Number(e.o_hours)).toFixed(2),
-    new Date(e.updated_at).toISOString()].map(csvCell).join(',')));
+    (e.equip && e.equip.tractor) || '', (e.equip && e.equip.excavator) || '', (e.equip && e.equip.loads) || '', new Date(e.updated_at).toISOString()].map(csvCell).join(',')));
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="${c.slug}-hours-${from}-to-${to}.csv"`);
   res.send('﻿' + lines.join('\r\n'));

@@ -89,6 +89,7 @@ async function weeklySummary(company, weekStart, { final = true } = {}) {
       const e = p.days[d], lines = [];
       if (e.start) lines.push(blockLine(company.main_label, e.start, e.end, e.outT, e.inT, e.summary, e.hours));
       if (e.oStart) lines.push(blockLine(company.other_label + (e.oJob ? ' (' + e.oJob + ')' : ''), e.oStart, e.oEnd, e.oOutT, e.oInT, e.oSummary, e.oHours));
+      if (e.equip) lines.push('🚜 ' + esc(H.equipText(e.equip)));
       html += `<li><b>${T.dayName(d)} ${T.pretty(d)}</b> (${e.total.toFixed(2)} h)<br>${lines.join('<br>')}</li>`;
     });
     html += '</ul>';

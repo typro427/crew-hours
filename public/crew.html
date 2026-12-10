@@ -93,6 +93,14 @@
           <label for="summary-in">What you did <span class="hint">job, tasks, anything the boss should know</span></label>
           <textarea id="summary-in" maxlength="2000" placeholder="e.g. Oak St. remodel: framed 2nd floor walls, hung 3 doors"></textarea>
         </div>
+        <fieldset class="equip" id="equip-box" hidden>
+          <legend>Equipment today <span class="hint">leave blank if none</span></legend>
+          <div class="equip-row">
+            <div><label for="eq-tractor">Tractor hours</label><input id="eq-tractor" inputmode="decimal" placeholder="0" autocomplete="off"></div>
+            <div><label for="eq-excavator">Excavator hours</label><input id="eq-excavator" inputmode="decimal" placeholder="0" autocomplete="off"></div>
+            <div><label for="eq-loads">Dump truck loads</label><input id="eq-loads" inputmode="numeric" placeholder="0" autocomplete="off"></div>
+          </div>
+        </fieldset>
       </div>
       <div class="panel" id="panel-other" role="tabpanel" hidden>
         <div>
@@ -130,6 +138,7 @@
         <div class="status" id="dp-status" role="status"></div>
       </div>
       <div class="total"><span class="muted">Your total this week</span><b id="my-total">0.00 h</b></div>
+      <div class="eq-line" id="eq-week" hidden></div>
     </div>
     <div class="card" id="rb-card">
       <h2 style="margin:0">Receipts to be paid back</h2>

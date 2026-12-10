@@ -119,6 +119,32 @@ test('save as you go: start only, clocked out, then finish', async () => {
   assert.match(r.body.error, /hasn't happened yet/);
 });
 
+test('equipment: tractor and excavator hours, dump truck loads, only for who it is switched on for', async () => {
+  const c = crewCall(slugA, jakeTok), d = todayA;
+  const work = { start: '07:00', out: '11:00', back: '12:30', end: '15:30', summary: 'Framed walls' }, other = { job: 'Water System', start: '16:00', end: '18:00', out: '16:30', back: '17:00' };
+  // not switched on: ignored
+  let r = await c('POST', '/day', { date: d, work, other, equip: { tractor: 2 } });
+  assert.strictEqual(r.body.days[d].equip, null);
+  const crew = (await A('GET', '/api/admin/crew')).body.crew.find(x => x.name === 'Jake');
+  await A('PUT', '/api/admin/crew/' + crew.id, { features: { ...crew.features, equip: true } });
+  r = await c('POST', '/day', { date: d, work, other, equip: { tractor: '2.5', excavator: '6', loads: '3' } });
+  assert.deepStrictEqual(r.body.days[d].equip, { tractor: 2.5, excavator: 6, loads: 3 });
+  assert.strictEqual(r.body.days[d].total, 8.5, 'hours unchanged');
+  assert.match((await c('POST', '/day', { date: d, work, other, equip: { loads: '2.5' } })).body.error, /whole number/);
+  assert.match((await c('POST', '/day', { date: d, work, other, equip: { tractor: '30' } })).body.error, /more than 24/);
+  assert.match((await c('POST', '/day', { date: d, work, other, equip: { excavator: 'lots' } })).body.error, /number/);
+  // an older app that doesn't send it keeps what's saved; blanks clear it
+  r = await c('POST', '/day', { date: d, work, other });
+  assert.deepStrictEqual(r.body.days[d].equip, { tractor: 2.5, excavator: 6, loads: 3 });
+  const csv = String((await A('GET', '/api/admin/export.csv')).body);
+  assert.match(csv, /Tractor hours,Excavator hours,Dump truck loads/); assert.match(csv, /,2\.5,6,3,/);
+  r = await c('POST', '/day', { date: d, work, other, equip: { tractor: '', excavator: '0', loads: '' } });
+  assert.strictEqual(r.body.days[d].equip, null);
+  await c('POST', '/day', { date: d, work, other, equip: { excavator: '4' } });
+  const wk = (await crewCall(slugA, mgrTok)('GET', '/crew-week')).body;
+  assert.deepStrictEqual(wk.people.find(p => p.name === 'Jake').days[d].equip, { excavator: 4 });
+});
+
 test('privacy: crew see only themselves; companies never see each other', async () => {
   // Jake cannot open the boss screen
   let r = await crewCall(slugA, jakeTok)('GET', '/crew-week');

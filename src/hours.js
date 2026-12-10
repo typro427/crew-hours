@@ -54,12 +54,34 @@ function trimOverlap(w, o, company) {
   w.end = o.start; return `${main} now ends at ${T.clock(o.start)}, when ${other} started.`;
 }
 
+/** Equipment on a day: tractor and excavator hours, dump truck loads. Blank or zero is left out; null when none. */
+const EQUIP = [['tractor', 'Tractor', 24, 'h'], ['excavator', 'Excavator', 24, 'h'], ['loads', 'Dump truck loads', 200, '']];
+function equipOf(v) {
+  if (!v || typeof v !== 'object') return null;
+  const out = {};
+  for (const [k, name, max] of EQUIP) {
+    if (v[k] === '' || v[k] == null) continue;
+    const n = Number(String(v[k]).replace(/,/g, ''));
+    if (!isFinite(n) || n < 0) throw new T.InputError(`${name}: enter a number.`);
+    if (n > max) throw new T.InputError(`${name}: ${n} is more than ${max}${k === 'loads' ? '' : ' hours'} in a day.`);
+    if (k === 'loads' && !Number.isInteger(n)) throw new T.InputError('Dump truck loads: enter a whole number.');
+    if (n > 0) out[k] = k === 'loads' ? n : T.round2(n);
+  }
+  return Object.keys(out).length ? out : null;
+}
+/** "Tractor 2 h · Excavator 6 h · 3 dump truck loads" */
+function equipText(e) {
+  if (!e) return '';
+  return [e.tractor && `Tractor ${e.tractor} h`, e.excavator && `Excavator ${e.excavator} h`, e.loads && `${e.loads} dump truck load${e.loads === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+}
+
 function shape(r) {
   const hours = Number(r.hours) || 0, oHours = Number(r.o_hours) || 0;
   const overlap = r.end_t && r.o_end ? overlapHours(r) : 0;   // older days saved before the fix
   return {
     date: r.day, start: r.start_t, end: r.end_t, outT: r.out_t, inT: r.back_t, summary: r.summary, hours,
     oJob: r.o_job, oStart: r.o_start, oEnd: r.o_end, oOutT: r.o_out, oInT: r.o_back, oSummary: r.o_summary, oHours,
+    equip: r.equip || null,
     total: T.round2(Math.max(0, hours + oHours - overlap)),
     open: !!(r.start_t && !r.end_t), oOpen: !!(r.o_start && !r.o_end),
     updatedAt: r.updated_at
@@ -130,14 +152,17 @@ async function saveDay(company, crew, body) {
   if (other && options.length && options.indexOf(oJob) === -1) throw new T.InputError(`Pick what the ${company.other_label} was for from the list.`);
   if (!other) oJob = '';
   const w = work || {}, o = other || {};
+  // equipment: only for people it's switched on for, and only when the app sent it (an older app keeps what's saved)
+  const eqSent = require('./features').can(crew, 'equip') && body.equip !== undefined;
+  const equip = eqSent ? equipOf(body.equip) : null;
   await db.q(
-    `INSERT INTO entries (company_id, crew_id, day, start_t, end_t, out_t, back_t, summary, o_job, o_start, o_end, o_out, o_back, o_summary, hours, o_hours, updated_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16, now())
+    `INSERT INTO entries (company_id, crew_id, day, start_t, end_t, out_t, back_t, summary, o_job, o_start, o_end, o_out, o_back, o_summary, hours, o_hours, equip, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17, now())
      ON CONFLICT (crew_id, day) DO UPDATE SET start_t=EXCLUDED.start_t, end_t=EXCLUDED.end_t, out_t=EXCLUDED.out_t, back_t=EXCLUDED.back_t,
        summary=EXCLUDED.summary, o_job=EXCLUDED.o_job, o_start=EXCLUDED.o_start, o_end=EXCLUDED.o_end, o_out=EXCLUDED.o_out, o_back=EXCLUDED.o_back,
-       o_summary=EXCLUDED.o_summary, hours=EXCLUDED.hours, o_hours=EXCLUDED.o_hours, updated_at=now()`,
+       o_summary=EXCLUDED.o_summary, hours=EXCLUDED.hours, o_hours=EXCLUDED.o_hours, equip=CASE WHEN $18 THEN EXCLUDED.equip ELSE entries.equip END, updated_at=now()`,
     [company.id, crew.id, date, w.start || '', w.end || '', w.out || '', w.back || '', summary, oJob,
-     o.start || '', o.end || '', o.out || '', o.back || '', oSummary, w.hours || 0, o.hours || 0]);
+     o.start || '', o.end || '', o.out || '', o.back || '', oSummary, w.hours || 0, o.hours || 0, equip ? JSON.stringify(equip) : null, eqSent]);
   return { ...(await myWeek(company, crew, date)), adjusted };
 }
 
@@ -208,4 +233,4 @@ async function setApproved(company, weekStart, approved, byName) {
   return crewWeek(company, ws);
 }
 
-module.exports = { trimOverlap, addDayPhotos, removeDayPhoto, dayPhoto, MAX_DAY_PHOTOS, autoSwitch, publicSettings, planOk, myWeek, saveDay, clearDay, crewWeek, setApproved, weekOf, today, shape };
+module.exports = { equipOf, equipText, EQUIP, trimOverlap, addDayPhotos, removeDayPhoto, dayPhoto, MAX_DAY_PHOTOS, autoSwitch, publicSettings, planOk, myWeek, saveDay, clearDay, crewWeek, setApproved, weekOf, today, shape };

@@ -37,7 +37,7 @@
     getMyWeek:       function(a){ return ["GET", "/week?start=" + encodeURIComponent(a[1]||"")]; },
     saveDay:         function(a){ return ["POST", "/day", { date:a[1],
                        work:  { start:a[2], end:a[3], summary:a[4], out:a[8], back:a[9] },
-                       other: { start:a[5], end:a[6], summary:a[7], out:a[10], back:a[11], job:a[12] } }]; },
+                       other: { start:a[5], end:a[6], summary:a[7], out:a[10], back:a[11], job:a[12] }, equip:a[13] }]; },
     clearDay:        function(a){ return ["DELETE", "/day/" + encodeURIComponent(a[1])]; },
     getCrewWeek:     function(a){ return ["GET", "/crew-week?start=" + encodeURIComponent(a[1]||"")]; },
     setWeekApproved: function(a){ return ["POST", "/approve", { weekStart:a[1], approved:a[2] }]; },
@@ -439,8 +439,10 @@
       b.onclick=function(){ sel=d; drawWeek(); drawDay(); setStatus("save-status",""); };
       strip.appendChild(b);
     });
-    var tot=0; Object.keys(days).forEach(function(k){ tot+=dayTotal(days[k]); });
+    var tot=0, eqt={}; Object.keys(days).forEach(function(k){ tot+=dayTotal(days[k]); var q=days[k].equip||{}; ["tractor","excavator","loads"].forEach(function(x){ if(q[x]) eqt[x]=Math.round(((eqt[x]||0)+q[x])*100)/100; }); });
     $("my-total").textContent = fmt(tot)+" h";
+    var et=$("eq-week");
+    et.textContent = Object.keys(eqt).length ? "Equipment this week: "+equipText(eqt) : ""; et.hidden=!Object.keys(eqt).length;
   }
   function drawDay(){
     var e=days[sel], dt=toUTC(sel);
@@ -451,6 +453,9 @@
     $("ostart-in").value = e ? (e.oStart||"") : "";
     $("oend-in").value = e ? (e.oEnd||"") : "";
     $("osummary-in").value = e ? (e.oSummary||"") : "";
+    var eq=(e && e.equip) || {};
+    $("equip-box").hidden = !features.equip;
+    $("eq-tractor").value = eq.tractor || ""; $("eq-excavator").value = eq.excavator || ""; $("eq-loads").value = eq.loads || "";
     $("out-in").value = e ? (e.outT||"") : "";
     $("back-in").value = e ? (e.inT||"") : "";
     showBreak(!!(e && e.outT));
@@ -460,7 +465,7 @@
     showOBreak(!!(e && e.oOutT));
     $("clear").hidden = !e || locked;
     $("lock-note").hidden = !locked;
-    ["start-in","end-in","out-in","back-in","summary-in","ojob-in","ostart-in","oend-in","oout-in","oback-in","osummary-in","save","break-add","obreak-add","break-remove","obreak-remove"]
+    ["start-in","end-in","out-in","back-in","summary-in","eq-tractor","eq-excavator","eq-loads","ojob-in","ostart-in","oend-in","oout-in","oback-in","osummary-in","save","break-add","obreak-add","break-remove","obreak-remove"]
       .forEach(function(id){ $(id).disabled = locked; });
     showTab(e && !(e.hours>0) && e.oHours>0 ? "other" : "work");
     showCalc(); drawDayPhotos(); drawReceipts();
@@ -633,7 +638,10 @@
     if(oOutT && !breakOk(oStart,oEnd,oOutT,oInT)) return bad(settings.otherLabel+": clocked out and back in must be between the start and end time, in that order.","other");
     busy=true; $("save").disabled=true; setStatus("save-status","Saving…");
     var d=sel;
-    call("saveDay",[token, d, start, end, summary, oStart, oEnd, oSummary, outT, inT, oOutT, oInT, oJob], function(res){
+    var equip = features.equip ? { tractor:$("eq-tractor").value.trim(), excavator:$("eq-excavator").value.trim(), loads:$("eq-loads").value.trim() } : undefined;
+    if(equip){ var eqBad = [["tractor","Tractor hours",24],["excavator","Excavator hours",24],["loads","Dump truck loads",200]].filter(function(x){ var v=equip[x[0]]; return v!=="" && !(Number(v)>=0 && Number(v)<=x[2] && (x[0]!=="loads" || Number(v)%1===0)); })[0];
+      if(eqBad) return bad(eqBad[1]+": enter "+(eqBad[0]==="loads" ? "a whole number" : "hours, like 2.5")+".","work"); }
+    call("saveDay",[token, d, start, end, summary, oStart, oEnd, oSummary, outT, inT, oOutT, oInT, oJob, equip], function(res){
       busy=false; $("save").disabled=false; applyWeek(res, d);
       var sn = (switched.length ? " We "+switched.join(" and ")+"." : "")+(res.adjusted ? " "+res.adjusted : "");
       setStatus("save-status", ((wOpen||oOpen) ? "Saved. Add your end time when you finish." : "Saved.")+sn,"ok");
@@ -700,6 +708,7 @@
     l.appendChild(document.createTextNode(span+away+(note?" · "+note:"")));
     return l;
   }
+  function equipText(q){ return [q.tractor && "Tractor "+q.tractor+" h", q.excavator && "Excavator "+q.excavator+" h", q.loads && q.loads+" dump truck load"+(q.loads===1?"":"s")].filter(Boolean).join(" · "); }
   function drawDetail(dates){
     var box=$("cw-detail"), p=crewData.people.filter(function(x){ return x.name===pick; })[0];
     box.hidden=!p; $("cw-hint").hidden=!!p; if(!p) return;
@@ -711,6 +720,7 @@
       var k=document.createElement("div"); k.className="k"; k.textContent=LONG[toUTC(d).getUTCDay()]+", "+short(d)+" · "+fmt(e.total)+" h"; row.appendChild(k);
       if(e.hours>0 || e.open) row.appendChild(line(settings.mainLabel, e.start, e.end, e.outT, e.inT, e.summary));
       if(e.oHours>0 || e.oOpen) row.appendChild(line(settings.otherLabel+(e.oJob?" ("+e.oJob+")":""), e.oStart, e.oEnd, e.oOutT, e.oInT, e.oSummary));
+      if(e.equip) row.appendChild(el("div","eq-line","🚜 "+equipText(e.equip)));
       if(e.photos && e.photos.length){ var th=document.createElement("div"); th.className="thumbs";
         e.photos.forEach(function(id){ var im=document.createElement("img"); im.alt="Photo"; photoInto(im, id, "day"); im.onclick=function(){ if(im.src) viewer(im.src); }; th.appendChild(im); });
         row.appendChild(th); }

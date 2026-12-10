@@ -784,6 +784,8 @@ CREATE TABLE IF NOT EXISTS reimbursements (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS reimbursements_week ON reimbursements (company_id, day);
+-- Equipment on a day (for whoever has it switched on): { tractor: hours, excavator: hours, loads: dump truck loads }
+ALTER TABLE entries ADD COLUMN IF NOT EXISTS equip JSONB;
 CREATE INDEX IF NOT EXISTS contract_actuals_ref ON contract_actuals (company_id, ref) WHERE ref IS NOT NULL;
 `;
 

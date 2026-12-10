@@ -164,13 +164,17 @@ async function xlsx(company, weekStart) {
   if (P.missingRates.length) { s++; put('G', s, 'No pay rate yet: ' + P.missingRates.join(', ')).font = { color: { argb: 'FFB42318' }, bold: true }; }
   // a second sheet with each day, for checking
   const d = wb.addWorksheet('Days');
-  d.columns = [{ header: 'Date', width: 12 }, { header: 'Day', width: 6 }, { header: 'Name', width: 22 }, { header: P.main + ' hours', width: 14 }, { header: 'Other job', width: 22 }, { header: 'Other hours', width: 12 }, { header: 'Total', width: 9 }, { header: 'What they did', width: 50 }];
-  d.getRow(1).font = { bold: true };
   const wk = await H.crewWeek(company, P.weekStart);
+  const eq = wk.people.some(p => Object.values(p.days).some(e => e.equip));   // equipment columns, only when someone logged some
+  d.columns = [{ header: 'Date', width: 12 }, { header: 'Day', width: 6 }, { header: 'Name', width: 22 }, { header: P.main + ' hours', width: 14 }, { header: 'Other job', width: 22 }, { header: 'Other hours', width: 12 }, { header: 'Total', width: 9 }, { header: 'What they did', width: 50 },
+    ...(eq ? [{ header: 'Tractor hours', width: 13 }, { header: 'Excavator hours', width: 15 }, { header: 'Dump truck loads', width: 16 }] : [])];
+  d.getRow(1).font = { bold: true };
   wk.dates.forEach(dt => wk.people.forEach(p => { const e = p.days[dt]; if (!e) return;
     const o = Number(e.oHours) || 0;
-    const row = d.addRow([dt, T.dayName(dt), p.name, round2(Math.max(0, e.total - o)), o ? e.oJob || '' : '', o || null, e.total, [e.summary, e.oSummary].filter(Boolean).join(' / ')]);
-    [4, 6, 7].forEach(i => { row.getCell(i).numFmt = HRS; }); }));
+    const q = e.equip || {};
+    const row = d.addRow([dt, T.dayName(dt), p.name, round2(Math.max(0, e.total - o)), o ? e.oJob || '' : '', o || null, e.total, [e.summary, e.oSummary].filter(Boolean).join(' / '),
+      ...(eq ? [q.tractor || null, q.excavator || null, q.loads || null] : [])]);
+    [4, 6, 7, ...(eq ? [9, 10] : [])].forEach(i => { row.getCell(i).numFmt = HRS; }); }));
   return { name: `payroll-${P.weekStart}.xlsx`, buf: await wb.xlsx.writeBuffer() };
 }
 

@@ -359,3 +359,11 @@ body.only-jobs #tabs{display:none!important}
 .rb-item.declined .amt{text-decoration:line-through;color:var(--muted)}
 .rb-item .no{color:#b42318;font-size:13px;font-weight:600}
 .rb-item button{margin-top:4px}
+
+/* equipment: tractor / excavator hours, dump truck loads */
+.equip{border:1px solid var(--line);border-radius:12px;padding:10px 12px 12px;margin:0}
+.equip legend{font-weight:600;font-size:14px;padding:0 4px}
+.equip-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:end}
+.equip-row label{font-size:13px}
+.eq-line{font-size:13px;color:var(--muted);margin-top:2px}
+.equip-row{align-items:stretch}.equip-row>div{display:flex;flex-direction:column;justify-content:flex-end}

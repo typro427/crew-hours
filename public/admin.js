@@ -679,6 +679,7 @@
       var row = el('div', 'd'); row.appendChild(el('div', 'k', LONG[toUTC(d).getUTCDay()] + ', ' + short(d) + ' · ' + fmt(e.total) + ' h'));
       if (e.start) row.appendChild(line(s.mainLabel, e.start, e.end, e.outT, e.inT, e.summary, e.hours));
       if (e.oStart) row.appendChild(line(s.otherLabel + (e.oJob ? ' (' + e.oJob + ')' : ''), e.oStart, e.oEnd, e.oOutT, e.oInT, e.oSummary, e.oHours));
+      if (e.equip) { var q = e.equip; row.appendChild(el('div', 'hint', '🚜 ' + [q.tractor && 'Tractor ' + q.tractor + ' h', q.excavator && 'Excavator ' + q.excavator + ' h', q.loads && q.loads + ' dump truck load' + (q.loads === 1 ? '' : 's')].filter(Boolean).join(' · '))); }
       if (e.photos && e.photos.length) {
         var th = el('div', 't-thumbs');
         e.photos.forEach(function (id) { var a = el('a'); a.href = '/api/admin/day-photo/' + id; a.target = '_blank'; a.rel = 'noopener';
