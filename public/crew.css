@@ -367,3 +367,4 @@ body.only-jobs #tabs{display:none!important}
 .equip-row label{font-size:13px}
 .eq-line{font-size:13px;color:var(--muted);margin-top:2px}
 .equip-row{align-items:stretch}.equip-row>div{display:flex;flex-direction:column;justify-content:flex-end}
+.eq-line.err{color:#b42318;font-weight:600}

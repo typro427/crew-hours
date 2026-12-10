@@ -81,7 +81,7 @@ function shape(r) {
   return {
     date: r.day, start: r.start_t, end: r.end_t, outT: r.out_t, inT: r.back_t, summary: r.summary, hours,
     oJob: r.o_job, oStart: r.o_start, oEnd: r.o_end, oOutT: r.o_out, oInT: r.o_back, oSummary: r.o_summary, oHours,
-    equip: r.equip || null,
+    equip: r.equip || null, equipHours: r.equip ? T.round2((r.equip.tractor || 0) + (r.equip.excavator || 0)) : 0,
     total: T.round2(Math.max(0, hours + oHours - overlap)),
     open: !!(r.start_t && !r.end_t), oOpen: !!(r.o_start && !r.o_end),
     updatedAt: r.updated_at
@@ -155,6 +155,13 @@ async function saveDay(company, crew, body) {
   // equipment: only for people it's switched on for, and only when the app sent it (an older app keeps what's saved)
   const eqSent = require('./features').can(crew, 'equip') && body.equip !== undefined;
   const equip = eqSent ? equipOf(body.equip) : null;
+  // tractor and excavator hours come off the day's work hours: they're counted as equipment, not labor
+  const eqKept = eqSent ? equip : ((await db.one('SELECT equip FROM entries WHERE crew_id=$1 AND day=$2', [crew.id, date])) || {}).equip;
+  const eqHours = T.round2(((eqKept && eqKept.tractor) || 0) + ((eqKept && eqKept.excavator) || 0));
+  if (eqHours && work && !work.open) {
+    if (eqHours > work.hours) throw new T.InputError(`Tractor and excavator hours (${eqHours}) are more than the ${T.round2(work.hours)} hours worked. Check the times or the equipment hours.`);
+    w.hours = T.round2(work.hours - eqHours);
+  }
   await db.q(
     `INSERT INTO entries (company_id, crew_id, day, start_t, end_t, out_t, back_t, summary, o_job, o_start, o_end, o_out, o_back, o_summary, hours, o_hours, equip, updated_at)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17, now())

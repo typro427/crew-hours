@@ -563,9 +563,13 @@
     $("seg-other-h").textContent = oOpen ? "on" : o ? fmt(o) : "";
     var ov = (!wOpen && !oOpen) ? overlapH() : 0;
     if(ov && w) w=Math.max(0, w-ov);
+    // tractor and excavator hours come off the work hours
+    var eqH = features.equip ? (parseFloat($("eq-tractor").value)||0)+(parseFloat($("eq-excavator").value)||0) : 0, eqOver = false;
+    if(eqH && w && !wOpen){ eqOver = eqH > w + 0.001; w = Math.max(0, Math.round((w-eqH)*100)/100); }
     $("seg-work-h").textContent = wOpen ? "on" : w ? fmt(w) : "";
     var sum = (w||0)+(o||0);
     $("hours-out").textContent = ov ? fmt(sum)+" (overlap counted once)" : (wOpen||oOpen) ? (sum ? fmt(sum)+" + in progress" : "In progress") : (w===null && o===null) ? "–" : fmt(sum);
+    var en=$("eq-note"); if(en){ en.textContent = eqOver ? "Equipment hours are more than the hours worked." : eqH && !wOpen && $("end-in").value ? fmt(eqH)+" h of equipment taken off the day total." : eqH ? "Equipment hours come off the day total when you add your end time." : ""; en.className = "eq-line"+(eqOver?" err":""); }
   }
   function showTab(which){
     $("seg-work").setAttribute("aria-selected", which==="work");
@@ -575,6 +579,7 @@
   }
   $("seg-work").onclick = function(){ showTab("work"); };
   $("seg-other").onclick = function(){ showTab("other"); };
+  $("eq-tractor").oninput = $("eq-excavator").oninput = showCalc;
   $("start-in").oninput = $("end-in").oninput = $("ostart-in").oninput = $("oend-in").oninput = $("out-in").oninput = $("back-in").oninput = $("oout-in").oninput = $("oback-in").oninput = showCalc;
   function showOBreak(on){ $("obreak-box").hidden=!on; $("obreak-add").hidden=on; }
   $("obreak-add").onclick = function(){ showOBreak(true); $("oout-in").focus(); };
