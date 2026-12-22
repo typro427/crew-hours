@@ -41,6 +41,7 @@ app.use('/api/admin/portal/docs', express.raw({ type: () => true, limit: '13mb' 
 app.use(/^\/api\/p\/[^/]+\/report$/, express.json({ limit: '25mb' }));   // photos
 app.use(/^\/api\/c\/[^/]+\/(tasks|tasks\/\d+\/(done|progress)|jobs|jobs\/\d+|day\/[\d-]+\/photos|reimburse|roads\/\d+\/mows|gate|gate\/\d+)$/, express.json({ limit: '25mb' }));
 app.use(/^\/api\/admin\/(tasks|jobs)(\/\d+(\/progress)?)?$/, express.json({ limit: '25mb' }));   // photos
+app.use(/^\/api\/(c\/[^/]+|admin)\/packages$/, express.json({ limit: '25mb' }));   // a package photo
 app.use(/^\/api\/c\/[^/]+\/drives\/trip$/, express.json({ limit: '2mb' }));   // GPS points from a drive
 app.use(/^\/api\/admin\/contract\/(pricing|payroll|bank)$/, express.raw({ type: () => true, limit: '25mb' }));   // contract workbooks
 app.use('/api/admin/contract/bank/save', express.json({ limit: '3mb' }));   // a statement's transactions, sorted
@@ -87,6 +88,8 @@ app.get('/api/backup', async (req, res, next) => {
       readings: await db.q('SELECT * FROM readings ORDER BY company_id, taken_at'),
       meters: await db.q('SELECT * FROM meters ORDER BY company_id, seq'),
       meterReads: await db.q('SELECT * FROM meter_reads ORDER BY company_id, meter_id, month'),
+      packages: await db.q('SELECT id, company_id, tracking, carrier, recipient, member_id, address, lot, notes, status, received_at, received_by, notified_at, notify_count, picked_at, released_by, picked_up_by, returned_at, (photo IS NOT NULL) AS has_photo FROM packages ORDER BY company_id, id'),
+      packageHistory: await db.q('SELECT * FROM package_events ORDER BY company_id, package_id, at'),
       photoCounts: await db.one(`SELECT (SELECT count(*)::int FROM task_photos) AS tasks, (SELECT count(*)::int FROM day_photos) AS days, (SELECT count(*)::int FROM road_mow_photos) AS checks, (SELECT count(*)::int FROM job_receipts) AS receipts`)
       // the photos themselves are too big for this file; they are in Render's own database backups
     };
@@ -212,6 +215,16 @@ app.get('/c/:slug/compliance', async (req, res, next) => {
     res.set('Cache-Control', 'no-cache').type('html').send(cwHtml.replace(/__SLUG__/g, c.slug));
   } catch (e) { next(e); }
 });
+// Packages (the mailroom): office staff from the crew app, the boss from the dashboard. Same page.
+const pkHtml = fs.readFileSync(path.join(PUB, 'packages.html'), 'utf8');
+app.get('/c/:slug/packages', async (req, res, next) => {
+  try {
+    const c = await db.one('SELECT slug, name FROM companies WHERE slug=$1', [String(req.params.slug).toLowerCase()]);
+    if (!c) return res.status(404).send('Not found');
+    res.set('Cache-Control', 'no-cache').type('html').send(pkHtml.replace(/__SLUG__/g, c.slug));
+  } catch (e) { next(e); }
+});
+app.get('/packages', (req, res) => res.set('Cache-Control', 'no-cache').type('html').send(pkHtml.replace(/__SLUG__/g, '')));
 app.get('/compliance', (req, res) => res.set('Cache-Control', 'no-cache').type('html').send(cwHtml.replace(/__SLUG__/g, '')));
 app.get('/c/:slug/manifest.webmanifest', async (req, res, next) => {
   try {

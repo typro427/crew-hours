@@ -15,9 +15,10 @@ const FEATURES = {
   gate:       'Gate log (guards: check cars in with address, type, tag photo)',
   autoclock:  'Clock in and out automatically at the guard shack (location)',
   drivein:    'Clock in when driving past the guard shack (clock out by hand)',
-  equip:      'Log tractor hours, excavator hours and dump truck loads'
+  equip:      'Log tractor hours, excavator hours and dump truck loads',
+  packages:   'Packages: receive, scan and release packages at the mailroom'
 };
-const OFF_BY_DEFAULT = new Set(['members', 'orders', 'jobs', 'drives', 'compliance', 'gate', 'autoclock', 'drivein', 'equip']);
+const OFF_BY_DEFAULT = new Set(['members', 'orders', 'jobs', 'drives', 'compliance', 'gate', 'autoclock', 'drivein', 'equip', 'packages']);
 const can = (crew, key) => OFF_BY_DEFAULT.has(key) ? !!(crew.features && crew.features[key] === true)
   : !crew.features || crew.features[key] !== false;
 const forCrew = crew => Object.fromEntries(Object.keys(FEATURES).map(k => [k, can(crew, k)]));

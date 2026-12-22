@@ -401,6 +401,7 @@
   $("tab-water").onclick = function(){ showScreen("water"); };
   $("tab-drives").onclick = function(){ showScreen("drives"); };
   $("tab-cw").onclick = function(){ location.href = "compliance"; };
+  $("tab-pk").onclick = function(){ location.href = "packages"; };
   $("tab-mine").onclick = function(){ showScreen("mine"); if(week) loadWeek(week, sel); };
   $("tab-tasks").onclick = function(){ showScreen("tasks"); };
   $("tab-crew").onclick = function(){ showScreen("crew"); };
@@ -1985,6 +1986,7 @@
     $("tab-roads").hidden=!(features.roads && setup.roads>0);
     $("tab-drives").hidden=!((features.drives || isBoss) && setup.roads>0);
     $("tab-cw").hidden=!(features.compliance || isBoss);
+    $("tab-pk").hidden=!(features.packages || isBoss);
     $("tab-water").hidden=!(p.meters || p.readings || p.sites || p.repairs);
     $("tab-members").hidden=!features.members;
     $("tab-gate").hidden=!features.gate;

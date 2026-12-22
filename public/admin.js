@@ -25,7 +25,8 @@
 
   /* ------------------------------- tabs ------------------------------- */
   function showTab(name) {
-    if (name === 'compliance') { location.href = '/compliance'; return; }   // its own page (also used by managers in the crew app)
+    if (name === 'compliance') { location.href = '/compliance'; return; }
+    if (name === 'packages') { location.href = '/packages'; return; }   // its own page (also used by office staff in the crew app)   // its own page (also used by managers in the crew app)
     document.querySelectorAll('.tabs button').forEach(function (b) { b.setAttribute('aria-selected', b.getAttribute('data-tab') === name); });
     document.querySelectorAll('[data-panel]').forEach(function (p) { p.hidden = p.getAttribute('data-panel') !== name; });
     if (name === 'crew') loadCrew();

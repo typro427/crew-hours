@@ -266,6 +266,9 @@ r.get('/:slug/drives/map', A.requireCrew, drives, async (req, res) => res.json(a
 r.get('/:slug/drives', A.requireCrew, drives, async (req, res) => res.json(await DR.list(req.company, req.query.day)));
 r.post('/:slug/drives/:roadId', A.requireCrew, drives, async (req, res) => res.json(await DR.check(req.company, req.crew, Number(req.params.roadId), req.body || {})));
 // Compliance (daily log, samples, testing, monthly report): managers, and anyone it's switched on for.
+// Packages at the mailroom: whoever the boss switches it on for, and managers.
+const pkOk = (req, res, next) => (req.crew.is_manager || require('../features').can(req.crew, 'packages')) ? next() : res.status(403).json({ error: 'Packages is not switched on for you. Ask the boss.' });
+require('../packages').mount(r, '/:slug/packages', [A.requireCrew, pkOk], req => req.crew.name);
 const cwOk = (req, res, next) => (req.crew.is_manager || require('../features').can(req.crew, 'compliance')) ? next() : res.status(403).json({ error: 'Compliance is for managers. Ask the boss to switch it on for you.' });
 require('../compliance').mount(r, '/:slug/cw', [A.requireCrew, cwOk], req => req.crew.name);
 // Crew members ticked as Manager also get the boss screen in the app.

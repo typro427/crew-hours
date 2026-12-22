@@ -786,6 +786,46 @@ CREATE TABLE IF NOT EXISTS reimbursements (
 CREATE INDEX IF NOT EXISTS reimbursements_week ON reimbursements (company_id, day);
 -- Equipment on a day (for whoever has it switched on): { tractor: hours, excavator: hours, loads: dump truck loads }
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS equip JSONB;
+-- Packages: received at the mailroom, the resident emailed, released at pickup. Every change is in package_events.
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS pkg_settings JSONB;
+UPDATE companies SET pkg_settings = '{"place": "the Deerfield office mailroom", "hours": "9 AM to 5 PM", "overdueDays": 7, "notify": true}'
+  WHERE slug = 'deerfield-managment-co' AND pkg_settings IS NULL;
+CREATE TABLE IF NOT EXISTS packages (
+  id           SERIAL PRIMARY KEY,
+  company_id   INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  tracking     TEXT NOT NULL,
+  carrier      TEXT NOT NULL,
+  recipient    TEXT NOT NULL,
+  member_id    INTEGER REFERENCES members(id) ON DELETE SET NULL,
+  address      TEXT NOT NULL DEFAULT '',
+  lot          TEXT NOT NULL DEFAULT '',
+  notes        TEXT NOT NULL DEFAULT '',
+  status       TEXT NOT NULL DEFAULT 'received',
+  received_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  received_by  TEXT NOT NULL DEFAULT '',
+  notified_at  TIMESTAMPTZ,
+  notify_count INTEGER NOT NULL DEFAULT 0,
+  notify_error TEXT,
+  picked_at    TIMESTAMPTZ,
+  released_by  TEXT,
+  picked_up_by TEXT,
+  returned_at  TIMESTAMPTZ,
+  photo        BYTEA,
+  photo_mime   TEXT,
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS packages_company ON packages (company_id, status, received_at DESC);
+CREATE INDEX IF NOT EXISTS packages_tracking ON packages (company_id, tracking);
+CREATE TABLE IF NOT EXISTS package_events (
+  id         SERIAL PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  package_id INTEGER NOT NULL REFERENCES packages(id) ON DELETE CASCADE,
+  at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  who        TEXT NOT NULL DEFAULT '',
+  action     TEXT NOT NULL,
+  detail     TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS package_events_pkg ON package_events (package_id, at);
 CREATE INDEX IF NOT EXISTS contract_actuals_ref ON contract_actuals (company_id, ref) WHERE ref IS NOT NULL;
 `;
 

@@ -468,6 +468,8 @@ r.get('/tasks/photo/:id', async (req, res) => {
 
 /* ------------------------------- compliance ------------------------------- */
 require('../compliance').mount(r, '/cw', null, req => req.owner.name || 'Boss');
+require('../packages').mountAdmin(r, '/packages');   // before the shared routes: settings is the boss's only
+require('../packages').mount(r, '/packages', null, req => req.owner.name || 'Office');
 
 /* ------------------------------- board report ------------------------------- */
 const BR = require('../board');
